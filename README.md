@@ -2,21 +2,18 @@
 
 A Flask web application based on the group's original Exalted 1E website. It keeps the original dark, gold-accented visual language and the supplied lore, mechanics, Solar character-builder categories, and Creation map locations, while adding accounts, persisted character sheets, campaigns, Storyteller tools, session records, notes, NPCs, and a d10 roller.
 
-> **Before submitting:** complete the group information and team task division below. The group/member names and actual GitHub/PythonAnywhere URLs were not included in the supplied files, so they are intentionally left as placeholders rather than invented.
-
 ## Group and contribution division
 
-- **Group name:** `[FILL IN GROUP NAME]`
-- **Members and implementation responsibilities:**
-  - `[MEMBER 1]` — `[TASKS / CONTRIBUTIONS]`
-  - `[MEMBER 2]` — `[TASKS / CONTRIBUTIONS]`
-  - `[MEMBER 3]` — `[TASKS / CONTRIBUTIONS]`
-  - `[ADD OR REMOVE MEMBERS AS NEEDED]`
+- **Group name:** Exalted-Proj (the name used by the original project README)
+- **Members and implementation responsibilities:** The uploaded files do not identify member names or individual contributions. Confirm the members and map the actual work to the following implementation areas before publication:
+  - Requirements, architecture, Flask application factory, configuration, and logging — member to confirm.
+  - SQLAlchemy models, authentication, and campaign membership/permissions — member to confirm.
+  - Character builder, server-side point validation, and Exalted rules/dice roller — member to confirm.
+  - Campaign, NPC, session, and note workflows — member to confirm.
+  - Jinja templates, visual design, lore/mechanics/map, tests, README, and deployment — member(s) to confirm.
 - **Application:** Exalted Chronicle — Exalted 1st Edition
-- **Deployment:** `[ADD PYTHONANYWHERE APPLICATION URL]`
-- **Source code:** `[ADD GITHUB REPOSITORY URL]`
-
-Update this section to reflect the real group and each member's work before delivery.
+- **Deployment URL:** To be added after publishing the application on PythonAnywhere.
+- **GitHub repository URL:** To be added after the group creates/publishes the repository.
 
 ## Features
 
@@ -24,7 +21,7 @@ Update this section to reflect the real group and each member's work before deli
 
 - **Lore:** retains the supplied history article, covering the Primordial Age, the Primordial War, the First Age, the Age of Bronze, and the return of the Solars.
 - **Mechanics:** retains the supplied explanation of the Storyteller and players, character creation, scenes, d10 pools, successes, botches, Willpower, Virtues, and stunts.
-- **Map of Creation:** retains the seven supplied location markers and descriptions. The original `assets/exalted_map.jpeg` was not part of the uploaded files, so the project includes an original schematic SVG map background. Replace `app/static/assets/creation-map.svg` with an appropriately licensed map if the group has the original image.
+- **Map of Creation:** retains the seven supplied location descriptions. The original `assets/exalted_map.jpeg` was not part of the uploaded files, so the project includes an original schematic SVG background. The old marker coordinates were measured against the missing JPEG and are only illustrative on this replacement; use the original JPEG and verify marker placement if the group has it.
 
 ### User accounts and character sheets
 
@@ -39,8 +36,8 @@ Update this section to reflect the real group and each member's work before deli
 - Create a campaign; its creator becomes the Storyteller.
 - Invite players using the campaign's unique invitation code.
 - Players can join with one of their own characters or join before choosing a character, then update their campaign character later from the campaign page.
-- The Storyteller can edit or delete their campaign, schedule sessions, and maintain campaign NPCs.
-- Every participant can open campaign sessions and add party-visible notes. The Storyteller can also add private notes visible only to the Storyteller.
+- The Storyteller can edit or delete their campaign, create/edit/delete NPCs, and create/edit/delete scheduled sessions.
+- Every participant can open campaign sessions and add party-visible notes. Authors can edit/delete their own notes; the Storyteller can edit/delete all notes and can add private notes visible only to the Storyteller. The Storyteller can remove players, and players can leave campaigns.
 - Campaign and session pages include a persistent d10 roller. Rolls are saved in the campaign/session record.
 
 ## Assignment requirements checklist
@@ -50,7 +47,7 @@ Update this section to reflect the real group and each member's work before deli
 | At least 5 routes | More than 20 routes covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
 | At least 3 models | 8 models: `User`, `Character`, `Campaign`, `CampaignMembership`, `SessionRecord`, `SessionNote`, `NPC`, and `RollRecord` |
 | At least 2 forms | 10 Flask-WTF forms: registration, login, character, campaign, join campaign, character selection, session, session note, NPC, and dice roller |
-| Debug / information logging | Python logging with a rotating file at `instance/logs/exalted.log`; request paths are logged at DEBUG level and important changes at INFO/WARNING |
+| Debug / information logging | Python logging with a rotating file at `instance/logs/exalted.log`; `LOG_LEVEL` configures the logger independently of Flask debug mode (DEBUG logs request paths; important changes are INFO/WARNING) |
 | Persistent storage | Flask-SQLAlchemy with SQLite by default |
 
 ## Technology
@@ -61,7 +58,7 @@ Update this section to reflect the real group and each member's work before deli
 - Flask-Login
 - Flask-SQLAlchemy / SQLAlchemy
 - SQLite by default; another SQLAlchemy-supported database can be configured with `DATABASE_URL`
-- python-dotenv for environment configuration
+- python-dotenv for environment configuration; `LOG_LEVEL` controls logging, `TIMEZONE` controls displayed/entered local times, and production requires an explicitly configured `SECRET_KEY`
 - Bootstrap 5, Leaflet, and the original custom CSS/JavaScript builder
 
 ## Application organization
@@ -90,7 +87,9 @@ exalted-flask/
 │       ├── js/map.js            # Leaflet markers and location popups
 │       └── assets/creation-map.svg # Local map background; replaceable asset
 ├── instance/                    # Local SQLite database and log directory at runtime
-├── tests/test_app.py            # Basic application and account-flow tests
+├── tests/test_app.py            # Account, budget, permissions, and dice tests
+├── pytest.ini                   # Ensures project root is on pytest's import path
+├── migrations/                  # Generated and committed Flask-Migrate revisions
 ├── config.py                    # Environment-based configuration
 ├── run.py                       # Local entry point and WSGI import target
 ├── requirements.txt
@@ -104,39 +103,68 @@ exalted-flask/
 
 Python 3.10 or newer is recommended.
 
+### Windows 10 (PowerShell)
+
+1. Extract the ZIP to a normal user folder, such as `Documents\Exalted-Chronicle`. Do not extract it into `Windows`, `Program Files`, or another protected system folder.
+2. Open PowerShell in the extracted `exalted-flask` folder. In File Explorer, open that folder, click the address bar, type `powershell`, and press Enter.
+3. Check that Python is installed: `py --version`. Python 3.10 or newer is recommended. If `py` is not recognized, install Python from the official Python website and reopen PowerShell.
+4. Create an isolated virtual environment and install the project packages without administrator privileges:
+
+   ```powershell
+   py -3 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install --upgrade pip
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+
+5. Create a local environment file and set a secret key:
+
+   ```powershell
+   Copy-Item .env.example .env
+   py -c "import secrets; print(secrets.token_hex(32))"
+   notepad .env
+   ```
+
+   Copy the random value printed by Python into `.env`, filling the empty `SECRET_KEY=` value. Keep `APP_ENV=development` for local testing; the default environment without an explicit setting is production and refuses to start without a secret key. Keep `SESSION_COOKIE_SECURE=false` for local HTTP testing. Keep `.env` private; it is excluded from Git by `.gitignore`.
+6. Initialize and apply the database migration (first run only):
+
+   ```powershell
+   $env:FLASK_APP = "run.py"
+   .\.venv\Scripts\python.exe -m flask db init
+   .\.venv\Scripts\python.exe -m flask db migrate -m "Initial schema"
+   .\.venv\Scripts\python.exe -m flask db upgrade
+   ```
+
+   Commit the generated `migrations/` folder to Git. On later updates, create a new migration with `flask db migrate -m "Describe schema change"` and apply it with `flask db upgrade`.
+
+7. Start the application:
+
+   ```powershell
+   .\.venv\Scripts\python.exe run.py
+   ```
+
+8. Visit `http://127.0.0.1:5000` in your browser. The development server listens only on this computer. Stop it with `Ctrl+C` in PowerShell. Do not change the host to `0.0.0.0` or expose this development server to the internet.
+
+To run the automated tests, install the test dependency and execute pytest:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+The SQLite database is stored in `instance\exalted.db`; logs are stored in `instance\logs\exalted.log`. Back up the database before deleting or replacing the project folder.
+
+### macOS / Linux
+
 1. Create and enter a virtual environment:
 
    ```bash
    python -m venv .venv
-   # Windows PowerShell
-   .\.venv\Scripts\Activate.ps1
-   # macOS / Linux
    source .venv/bin/activate
    ```
 
-2. Install dependencies:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. Create your environment file and set a secret key:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   On Windows, copy `.env.example` to `.env` using File Explorer or `Copy-Item .env.example .env`.
-
-4. Run the application:
-
-   ```bash
-   python run.py
-   ```
-
-5. Open `http://127.0.0.1:5000`.
-
-The SQLite database is created automatically at `instance/exalted.db` on first startup. Application logs are written to `instance/logs/exalted.log` and rotated after reaching the configured size. Debug-level request messages are available when Flask debug logging is enabled.
+2. Install dependencies with `pip install -r requirements.txt`.
+3. Copy `.env.example` to `.env` and replace `SECRET_KEY` with a random value.
+4. Run `python run.py` and visit `http://127.0.0.1:5000`.
 
 ## User guide
 
@@ -168,24 +196,50 @@ Open a campaign and select a session. The session page contains the date, sessio
 
 Choose a pool from 0 to 50 dice, a difficulty from 1 to 10, and either a standard or damage roll. For a standard roll, every 7–9 is one success and each 10 is two. For damage, a 10 counts as one success. A botch is recorded when a roll has no successes and at least one die shows 1. Every roll is stored and displayed in the campaign or session history.
 
-## Routes / pages
+## Complete route list
 
-The application provides more than the required five routes. Main pages include:
+The application registers 34 application routes (plus Flask's static-file route). Access control is enforced server-side.
 
-- `/` — lore / home
-- `/mechanics` — rules reference
-- `/map` — interactive map
-- `/register`, `/login`, `/logout` — account access
-- `/dashboard` — user dashboard
-- `/characters`, `/characters/new`, `/characters/<id>`, `/characters/<id>/edit` — character management
-- `/campaigns`, `/campaigns/new`, `/campaigns/<id>`, `/campaigns/<id>/edit`, `/campaigns/join` — campaigns
-- `/campaigns/<id>/sessions/new`, `/sessions/<id>` — session management
-- `/campaigns/<id>/npcs` — NPC management
-- `/campaigns/<id>/roll`, `/sessions/<id>/roll` — dice rolls
+| Methods | URL | Purpose / permission |
+|---|---|---|
+| GET | `/` | Lore / home |
+| GET | `/mechanics` | Rules reference |
+| GET | `/map` | Creation map |
+| GET, POST | `/register` | Account registration |
+| GET, POST | `/login` | Account login |
+| POST | `/logout` | Account logout |
+| GET | `/dashboard` | Signed-in dashboard |
+| GET | `/characters` | Own character list |
+| GET, POST | `/characters/new` | Create own character |
+| GET | `/characters/<character_id>` | View own character |
+| GET | `/characters/<character_id>/edit` | Edit own character |
+| POST | `/characters/<character_id>/delete` | Delete own character |
+| GET | `/campaigns` | Campaign list / join form |
+| GET, POST | `/campaigns/new` | Create campaign |
+| POST | `/campaigns/join` | Join using invite code |
+| GET | `/campaigns/<campaign_id>` | Campaign page (member only) |
+| GET | `/campaigns/<campaign_id>/characters/<character_id>` | Assigned character sheet, read-only (Storyteller) |
+| POST | `/campaigns/<campaign_id>/character` | Assign own character |
+| GET, POST | `/campaigns/<campaign_id>/edit` | Edit campaign (Storyteller) |
+| POST | `/campaigns/<campaign_id>/delete` | Delete campaign (Storyteller) |
+| POST | `/campaigns/<campaign_id>/sessions/new` | Create session (Storyteller) |
+| GET, POST | `/sessions/<session_id>` | View session / add note (member) |
+| GET, POST | `/sessions/<session_id>/edit` | Edit session (Storyteller) |
+| POST | `/sessions/<session_id>/delete` | Delete session (Storyteller) |
+| POST | `/sessions/<session_id>/status` | Toggle planned/completed (Storyteller) |
+| POST | `/campaigns/<campaign_id>/npcs` | Create NPC (Storyteller) |
+| GET, POST | `/npcs/<npc_id>/edit` | Edit NPC (Storyteller) |
+| POST | `/npcs/<npc_id>/delete` | Delete NPC (Storyteller) |
+| GET, POST | `/notes/<note_id>/edit` | Edit own note or any note (Storyteller) |
+| POST | `/notes/<note_id>/delete` | Delete own note or any note (Storyteller) |
+| POST | `/campaigns/<campaign_id>/members/<user_id>/remove` | Remove player (Storyteller) |
+| POST | `/campaigns/<campaign_id>/leave` | Leave campaign (player) |
+| POST | `/campaigns/<campaign_id>/roll` | Roll dice in campaign (member) |
+| POST | `/sessions/<session_id>/roll` | Roll dice in session (member) |
 
 ## Deployment on PythonAnywhere
 
-1. Push the project to the group's GitHub repository and create a PythonAnywhere account.
+1. On your development computer, create the initial migration with `flask db init`, `flask db migrate -m "Initial schema"`, and `flask db upgrade`. Commit the generated `migrations/` directory and push it to the group's GitHub repository. Then create a PythonAnywhere account.
 2. Open a Bash console on PythonAnywhere and clone the repository:
 
    ```bash
@@ -195,6 +249,9 @@ The application provides more than the required five routes. Main pages include:
    source .venv/bin/activate
    pip install -r requirements.txt
    cp .env.example .env
+   # Edit .env: set SECRET_KEY, APP_ENV=production, LOG_LEVEL=INFO,
+   # TIMEZONE=America/Sao_Paulo, SESSION_COOKIE_SECURE=true
+   flask db upgrade
    ```
 
 3. Edit `.env` and set a long, random `SECRET_KEY`. Set `SESSION_COOKIE_SECURE=true` on the HTTPS PythonAnywhere deployment. Ensure the `instance/` directory is writable by the PythonAnywhere account. The default SQLite database will be located there.
@@ -214,7 +271,7 @@ The application provides more than the required five routes. Main pages include:
 7. Reload the web app from the PythonAnywhere **Web** tab and test registration, character creation, campaign creation, and a session roll.
 8. Add the resulting application URL to the group submission and to the preamble above.
 
-For an existing deployment, back up `instance/exalted.db` before replacing code or changing the schema. This project calls `db.create_all()` at startup for initial schema creation; it does not perform migrations. Use a migration tool such as Flask-Migrate/Alembic before making incompatible schema changes in a live database.
+For an existing deployment, back up `instance/exalted.db` before replacing code or changing the schema. The project uses Flask-Migrate/Alembic; the application does not silently create or alter tables at startup. Initialize and apply migrations before the first run, and create a new migration for each later schema change.
 
 ## Logging and tests
 
@@ -226,11 +283,66 @@ For an existing deployment, back up `instance/exalted.db` before replacing code 
   pytest -q
   ```
 
-The tests cover application initialization, account registration/login, character persistence, campaign creation, and the invitation-based membership workflow.
+The tests cover application initialization, account registration/login, character persistence, campaign creation, invitation-based membership, invalid Attribute point budgets, forbidden access to another campaign, botches, and damage-roll 10s.
 
 ## Notes and limitations
 
 - The supplied source is presented as Exalted 1st Edition. The character builder and dice roller implement the allocation and resolution rules explicitly represented in the supplied JavaScript and mechanics page; they are not a complete implementation of every rule in the tabletop books.
 - The application is a campaign-management companion, not a full virtual tabletop. It does not yet provide grid combat, initiative automation, map drawing, live chat, file uploads, or real-time synchronization.
-- The Storyteller's ability to create and manage a campaign is permission-checked on the server. Character sheets are private to their owner by default; choosing a character when joining a campaign links it to that campaign roster.
-- The map image is a new schematic asset because the referenced JPEG was absent from the supplied files. The original seven location descriptions and marker coordinates were retained.
+- The Storyteller's ability to create and manage a campaign is permission-checked on the server. Character sheets are private to their owner by default. The Storyteller can view a read-only copy of a character sheet when its owner has assigned that character to the Storyteller’s campaign.
+- The map image is a new schematic asset because the referenced JPEG was absent from the supplied files. The original seven location descriptions were retained. Their numeric coordinates came from the missing original JPEG and cannot be verified against the replacement schematic; if the group has `exalted_map.jpeg`, replace the SVG and restore/verify those original coordinates before presenting the map as geographically accurate.
+
+
+## Complete route list
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | Lore / home |
+| GET | `/mechanics` | Rules reference |
+| GET | `/map` | Creation map |
+| GET, POST | `/register` | Register account |
+| GET, POST | `/login` | Sign in |
+| POST | `/logout` | Sign out |
+| GET | `/dashboard` | User dashboard |
+| GET | `/characters` | Character vault |
+| GET, POST | `/characters/new` | Create character |
+| GET | `/characters/<id>` | View owned character |
+| GET, POST | `/characters/<id>/edit` | Edit owned character |
+| POST | `/characters/<id>/delete` | Delete owned character |
+| GET | `/campaigns` | Campaign list |
+| GET, POST | `/campaigns/new` | Create campaign |
+| POST | `/campaigns/join` | Join with invitation code |
+| GET | `/campaigns/<id>` | Campaign overview |
+| POST | `/campaigns/<id>/character` | Assign own character |
+| GET, POST | `/campaigns/<id>/edit` | Edit campaign (Storyteller) |
+| POST | `/campaigns/<id>/delete` | Delete campaign (Storyteller) |
+| POST | `/campaigns/<id>/sessions/new` | Create session (Storyteller) |
+| GET, POST | `/sessions/<id>` | View session / add note |
+| GET, POST | `/sessions/<id>/edit` | Edit session (Storyteller) |
+| POST | `/sessions/<id>/delete` | Delete session (Storyteller) |
+| POST | `/sessions/<id>/status` | Toggle planned/completed |
+| POST | `/campaigns/<id>/npcs` | Create NPC (Storyteller) |
+| GET, POST | `/npcs/<id>/edit` | Edit NPC (Storyteller) |
+| POST | `/npcs/<id>/delete` | Delete NPC (Storyteller) |
+| POST | `/campaigns/<id>/roll` | Roll dice in campaign |
+| POST | `/sessions/<id>/roll` | Roll dice in session |
+| GET | `/campaigns/<id>/characters/<character_id>` | Storyteller read-only character sheet |
+| GET, POST | `/notes/<id>/edit` | Edit own note / Storyteller edit |
+| POST | `/notes/<id>/delete` | Delete own note / Storyteller delete |
+| POST | `/campaigns/<id>/members/<user_id>/remove` | Remove player (Storyteller) |
+| POST | `/campaigns/<id>/leave` | Leave campaign (player) |
+
+## Guia do usuário (Português)
+
+1. **Criar conta:** acesse `Register`, informe nome de usuário, e-mail e senha.
+2. **Criar personagem:** abra `Characters` e escolha `Create Solar`. Informe nome, jogador, Caste, conceito, Nature e Anima. Distribua os atributos usando as prioridades 8, 6 e 4 (cada uma uma única vez), respeitando o limite de cada categoria. Distribua até 20 pontos adicionais entre as Abilities; as cinco habilidades favorecidas pela Caste começam com um ponto. Salve a ficha.
+3. **Criar campanha:** abra `Campaigns` e escolha `Create campaign`. Quem cria a campanha torna-se Storyteller e recebe um código de convite.
+4. **Entrar em campanha:** outro usuário informa o código em `Join campaign`. Pode selecionar um personagem próprio ou fazer isso posteriormente na página da campanha.
+5. **Gerenciar campanha:** o Storyteller pode editar a campanha, administrar o roster, remover jogadores, cadastrar/editar/excluir NPCs e criar/editar/excluir sessões.
+6. **Participar de sessões:** participantes podem consultar sessões e registrar notas para o grupo. O Storyteller também pode registrar notas privadas. Autores podem editar/excluir suas próprias notas.
+7. **Rolar dados:** informe o tamanho da parada, a dificuldade e o tipo de rolagem. Os resultados são armazenados no histórico da campanha ou sessão. Em rolagens normais, 7–9 vale um sucesso e 10 vale dois; em dano, 10 vale um. Uma rolagem sem sucessos que contenha ao menos um 1 é um botch.
+8. **Horários:** datas e horas são inseridas/exibidas no fuso configurado em `TIMEZONE` (por padrão, `America/Sao_Paulo`); timestamps de auditoria são armazenados em UTC.
+
+## Screenshots
+
+Inclua nesta seção capturas reais das páginas Home, Character Builder, Campaign Detail (visão Storyteller), Session Detail e Map após executar a aplicação. As capturas não foram fabricadas: elas precisam ser obtidas do aplicativo em execução com dados de demonstração do grupo.

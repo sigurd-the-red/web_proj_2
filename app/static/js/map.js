@@ -1,4 +1,4 @@
-/* Interactive location map, retaining the coordinates and descriptions from the supplied map.js. */
+/* Interactive schematic map. These marker coordinates were inherited from the supplied map.js and are illustrative until checked against the original map image. */
 (() => {
   const mapElement = document.getElementById("map");
   if (!mapElement || typeof L === "undefined") return;
@@ -38,7 +38,4 @@
     L.marker(location.coords).addTo(map).bindPopup(popup);
   });
 
-  map.on("click", (event) => {
-    console.debug(`Map coordinates — Y: ${Math.round(event.latlng.lat)}, X: ${Math.round(event.latlng.lng)}`);
-  });
 })();

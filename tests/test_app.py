@@ -4,7 +4,7 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import Campaign, CampaignMembership, Character, User
+from app.models import Campaign, CampaignMembership, Character, RollRecord, User
 
 
 @pytest.fixture()
@@ -121,3 +121,67 @@ def test_invitation_code_join_flow(client, app):
         player = User.query.filter_by(username="player").one()
         campaign = Campaign.query.filter_by(name="The East Burns").one()
         assert CampaignMembership.query.filter_by(campaign_id=campaign.id, user_id=player.id, role="player").one()
+
+
+def valid_character_payload(name="Budget Test"):
+    return {
+        "name": name, "player_name": "solara", "caste": "Dawn",
+        "concept": "Test", "nature": "Rebel", "anima": "Sunfire",
+        "physical-priority": "8", "social-priority": "6", "mental-priority": "4",
+        "strength": "3", "dexterity": "4", "stamina": "3",
+        "charisma": "3", "manipulation": "3", "appearance": "3",
+        "perception": "2", "intelligence": "2", "wits": "3",
+        "archery": "1", "brawl": "1", "martial-arts": "1", "thrown": "1", "melee": "1",
+        "willpower": "5", "essence": "2",
+        "compassion": "1", "conviction": "1", "temperance": "1", "valor": "1",
+    }
+
+
+def test_character_attribute_budget_is_rejected(client, app):
+    register(client)
+    payload = valid_character_payload("Over-budget")
+    payload["strength"] = "5"
+    payload["dexterity"] = "5"
+    payload["stamina"] = "5"  # 12 spend against an 8-point priority
+    response = client.post("/characters/new", data=payload, follow_redirects=True)
+    assert response.status_code == 200
+    assert b"exceeding the 8-point priority" in response.data
+    with app.app_context():
+        assert Character.query.filter_by(name="Over-budget").count() == 0
+
+
+def test_non_member_gets_403_for_campaign(client, app):
+    register(client, "owner", "owner@example.com")
+    client.post("/campaigns/new", data={"name": "Private chronicle", "setting_location": "Creation"})
+    with app.app_context():
+        campaign = Campaign.query.filter_by(name="Private chronicle").one()
+        campaign_id = campaign.id
+    client.post("/logout")
+    register(client, "outsider", "outsider@example.com")
+    response = client.get(f"/campaigns/{campaign_id}")
+    assert response.status_code == 403
+    assert b"Forbidden" in response.data
+
+
+def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
+    register(client, "roller", "roller@example.com")
+    client.post("/campaigns/new", data={"name": "Dice chronicle", "setting_location": "Creation"})
+    with app.app_context():
+        campaign = Campaign.query.filter_by(name="Dice chronicle").one()
+        campaign_id = campaign.id
+    import app.routes as routes
+    values = iter([0, 5])  # d10 results 1 and 6: no successes and at least one 1 => botch
+    monkeypatch.setattr(routes.secrets, "randbelow", lambda _n: next(values))
+    client.post(f"/campaigns/{campaign_id}/roll", data={"pool": 2, "difficulty": 1, "roll_type": "standard"})
+    with app.app_context():
+        botch = RollRecord.query.order_by(RollRecord.id.desc()).first()
+        assert botch.is_botch is True
+        assert botch.successes == 0
+    values = iter([9])  # a 10 on a damage roll is one success
+    monkeypatch.setattr(routes.secrets, "randbelow", lambda _n: next(values))
+    client.post(f"/campaigns/{campaign_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "damage"})
+    with app.app_context():
+        damage = RollRecord.query.order_by(RollRecord.id.desc()).first()
+        assert damage.dice == [10]
+        assert damage.successes == 1
+        assert damage.is_botch is False

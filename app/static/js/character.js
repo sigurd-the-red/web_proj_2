@@ -5,11 +5,16 @@ const createTextInput = ({ container, label, tooltip = null }) => {
   const clone = template.content.cloneNode(true);
 
   const labelElement = clone.querySelector(".input-label");
+  const htmlLabel = clone.querySelector("label");
   const tooltipElement = clone.querySelector(".input-tooltip");
   const input = clone.querySelector("input");
 
+  const fieldName = label === "Player" ? "player_name" : kebabCase(label);
+  const fieldId = `field-${fieldName}`;
   labelElement.textContent = label;
-  input.name = label === "Player" ? "player_name" : kebabCase(label);
+  htmlLabel.htmlFor = fieldId;
+  input.id = fieldId;
+  input.name = fieldName;
   input.required = label === "Name" || label === "Player";
 
   if (tooltip) {
@@ -28,9 +33,12 @@ const createValueInput = ({ container, label, tooltip, hasSpecialty = false }) =
   const labelElement = clone.querySelector(".stat-label");
   const specialtyInput = clone.querySelector(".specialty-input");
   const statInput = clone.querySelector(".stat-input");
+  if (specialtyInput) specialtyInput.setAttribute("aria-label", `${label} specialty`);
 
   labelElement.textContent = label;
   labelElement.title = tooltip;
+  const statId = `stat-${kebabCase(label)}`;
+  labelElement.id = `label-${statId}`;
 
   let category = null;
 
@@ -55,7 +63,9 @@ const createValueInput = ({ container, label, tooltip, hasSpecialty = false }) =
   }
 
   statInput.name = kebabCase(label);
-  statInput.id = `stat-${kebabCase(label)}`;
+  statInput.id = statId;
+  labelElement.htmlFor = statId;
+  statInput.setAttribute("aria-labelledby", labelElement.id);
   statInput.type = "number";
   statInput.min = container.includes("abilities") ? 0 : 1;
   statInput.max = label === "Willpower" ? 10 : 5;
@@ -69,11 +79,14 @@ const createSelectInput = ({ container, label, options, tooltip = null, id = nul
   const clone = template.content.cloneNode(true);
 
   const labelElement = clone.querySelector(".input-label");
+  const htmlLabel = clone.querySelector("label");
   const tooltipElement = clone.querySelector(".input-tooltip");
   const select = clone.querySelector("select");
 
   labelElement.textContent = label;
   select.name = kebabCase(label);
+  select.id = id || `field-${kebabCase(label)}`;
+  htmlLabel.htmlFor = select.id;
 
   if (id) {
     select.id = id;
@@ -147,8 +160,8 @@ const createAbilitiesInputs = ([container, label, tooltip, hasSpecialty = true])
   ["#dawn-abilities", "Archery", "Bows and ranged weapons."],
   ["#dawn-abilities", "Brawl", "Unarmed combat."],
   ["#dawn-abilities", "Martial Arts", "Formalized unarmed fighting styles."],
-  ["#dawn-abilities", "Thrown", "Swords, spears, and hand weapons."],
-  ["#dawn-abilities", "Melee", "Knives and thrown projectiles."],
+  ["#dawn-abilities", "Thrown", "Knives and other thrown weapons."],
+  ["#dawn-abilities", "Melee", "Swords, spears, and hand weapons."],
   ["#zenith-abilities", "Endurance", "Resisting fatigue and hardship."],
   ["#zenith-abilities", "Performance", "Art, music, and public speaking."],
   ["#zenith-abilities", "Presence", "Intimidation and commanding attention."],
@@ -182,14 +195,6 @@ document.querySelectorAll("#virtues-advantages input").forEach((input) => {
 });
 
 document.addEventListener("DOMContentLoaded", function () {
-  // Initialize Tooltips
-  var tooltipTriggerList = [].slice.call(
-    document.querySelectorAll('[data-bs-toggle="tooltip"]'),
-  );
-  tooltipTriggerList.map(function (tooltipTriggerEl) {
-    return new bootstrap.Tooltip(tooltipTriggerEl);
-  });
-
   // --- SINGLE SOURCE OF TRUTH FOR PRIORITIES ---
   const priorityDefinitions = [
     { label: "Primary", points: 8 },
@@ -198,6 +203,7 @@ document.addEventListener("DOMContentLoaded", function () {
   ];
 
   const prioritySelects = document.querySelectorAll(".priority-select");
+  prioritySelects.forEach((select) => select.setAttribute("aria-label", `${select.dataset.category} Attribute priority`));
   const attrInputs = document.querySelectorAll(".attr-input");
 
   // Inject the options into the dropdowns on load
@@ -309,19 +315,16 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function updateCasteBonus() {
-    resetAbilities();
     const selectedCaste = casteSelect.value;
-
-    if (casteAbilities[selectedCaste]) {
-      casteAbilities[selectedCaste].forEach((ability) => {
-        const input = document.getElementById("stat-" + ability);
-        if (input) {
-          input.value = 1;
-          input.dataset.base = 1;
-          input.dataset.prev = 1;
-        }
-      });
-    }
+    const favored = casteAbilities[selectedCaste] || [];
+    abilityInputs.forEach((input) => {
+      const oldBase = parseInt(input.dataset.base) || 0;
+      const nextBase = favored.includes(input.name) ? 1 : 0;
+      const current = parseInt(input.value) || 0;
+      if (nextBase > oldBase && current < nextBase) input.value = nextBase;
+      input.dataset.base = nextBase;
+      input.dataset.prev = input.value;
+    });
     calculateAbilityPoints();
   }
 
@@ -372,9 +375,8 @@ document.addEventListener("DOMContentLoaded", function () {
   updatePriorities();
   updateCasteBonus();
 
-  ["name", "player_name", "concept", "nature", "anima", "personal-motes", "peripheral-motes", "backgrounds"].forEach((name) => {
-    const keyMap = {"personal-motes": "personal_motes", "peripheral-motes": "peripheral_motes"};
-    setNamedValue(name, initialData[keyMap[name] || name]);
+  ["name", "player_name", "concept", "nature", "anima", "personal_motes", "peripheral_motes", "backgrounds"].forEach((name) => {
+    setNamedValue(name, initialData[name]);
   });
 
   attrInputs.forEach((input) => {

@@ -2,12 +2,16 @@
 
 import logging
 import os
+import secrets
+from datetime import timezone
+from zoneinfo import ZoneInfo
 from logging.handlers import RotatingFileHandler
 
-from flask import Flask
+from flask import Flask, render_template, request
+from flask_login import current_user
 
 from config import Config
-from .extensions import csrf, db, login_manager
+from .extensions import csrf, db, login_manager, migrate
 
 
 def create_app(test_config=None):
@@ -15,12 +19,20 @@ def create_app(test_config=None):
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
+    if not app.config.get("SECRET_KEY"):
+        if app.config.get("APP_ENV") == "production" and not app.testing:
+            raise RuntimeError("SECRET_KEY must be configured in production; refusing to start with an insecure fallback.")
+        app.config["SECRET_KEY"] = secrets.token_hex(32)
+        import warnings
+        warnings.warn("SECRET_KEY is unset; generated an ephemeral development key.", RuntimeWarning)
+
 
     os.makedirs(app.instance_path, exist_ok=True)
     log_directory = os.path.join(app.instance_path, "logs")
     os.makedirs(log_directory, exist_ok=True)
 
     db.init_app(app)
+    migrate.init_app(app, db)
     csrf.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = "main.login"
@@ -39,18 +51,39 @@ def create_app(test_config=None):
     from .routes import main
     app.register_blueprint(main)
 
+    @app.template_filter("localtime")
+    def localtime_filter(value, fmt="%b %d, %Y %H:%M"):
+        if value is None:
+            return "—"
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(ZoneInfo(app.config.get("TIMEZONE", "America/Sao_Paulo"))).strftime(fmt)
+
+    @app.errorhandler(403)
+    def forbidden(error):
+        app.logger.warning("Forbidden request: user_id=%s path=%s", getattr(current_user, 'id', None), request.path)
+        return render_template("errors/403.html"), 403
+
+    @app.errorhandler(404)
+    def not_found(error):
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        db.session.rollback()
+        app.logger.exception("Unhandled application error")
+        return render_template("errors/500.html"), 500
+
     if not app.testing:
         handler = RotatingFileHandler(
             os.path.join(log_directory, "exalted.log"), maxBytes=1_000_000, backupCount=3
         )
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
-        handler.setLevel(logging.DEBUG)
+        handler.setLevel(getattr(logging, app.config.get("LOG_LEVEL", "INFO"), logging.INFO))
         if not any(isinstance(existing, RotatingFileHandler) for existing in app.logger.handlers):
             app.logger.addHandler(handler)
-        app.logger.setLevel(logging.DEBUG)
+        app.logger.setLevel(getattr(logging, app.config.get("LOG_LEVEL", "INFO"), logging.INFO))
 
-    with app.app_context():
-        db.create_all()
-        app.logger.info("Exalted Chronicle application initialized")
+    app.logger.info("Exalted Chronicle application initialized")
 
     return app

@@ -1,6 +1,9 @@
 """HTTP routes and application workflows for Exalted Chronicle."""
 
 import secrets
+from urllib.parse import urlparse
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from flask import (
     Blueprint,
@@ -13,7 +16,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required, login_user, logout_user
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 
 from .extensions import db
 from .forms import (
@@ -55,6 +58,13 @@ ABILITY_GROUPS = {
 }
 ALL_ABILITIES = [ability for group in ABILITY_GROUPS.values() for ability in group]
 VIRTUES = ["compassion", "conviction", "temperance", "valor"]
+
+
+def _local_to_utc(value):
+    if value is None:
+        return None
+    local_zone = ZoneInfo(current_app.config.get("TIMEZONE", "America/Sao_Paulo"))
+    return value.replace(tzinfo=local_zone).astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def _int_value(formdata, key, default, minimum, maximum, errors):
@@ -127,8 +137,8 @@ def collect_character_sheet(formdata, caste):
         "specialties": specialties,
         "virtues": virtues,
         "core": core,
-        "personal_motes": (formdata.get("personal-motes", "") or "")[:40],
-        "peripheral_motes": (formdata.get("peripheral-motes", "") or "")[:40],
+        "personal_motes": (formdata.get("personal_motes", formdata.get("personal-motes", "")) or "")[:40],
+        "peripheral_motes": (formdata.get("peripheral_motes", formdata.get("peripheral-motes", "")) or "")[:40],
         "backgrounds": (formdata.get("backgrounds", "") or "")[:4000],
     }
     return sheet, errors
@@ -220,7 +230,7 @@ def register():
     if form.validate_on_submit():
         username = form.username.data.strip()
         email = form.email.data.strip().lower()
-        existing = User.query.filter(or_(User.username.ilike(username), User.email == email)).first()
+        existing = User.query.filter(or_(func.lower(User.username) == username.lower(), User.email == email)).first()
         if existing:
             flash("That username or email is already registered.", "warning")
         else:
@@ -243,16 +253,19 @@ def login():
     if form.validate_on_submit():
         identity = form.identity.data.strip()
         user = User.query.filter(
-            or_(User.username.ilike(identity), User.email == identity.lower())
+            or_(func.lower(User.username) == identity.lower(), User.email == identity.lower())
         ).first()
         if user and user.check_password(form.password.data):
             login_user(user, remember=form.remember.data)
             current_app.logger.info("User signed in: user_id=%s", user.id)
             next_page = request.args.get("next")
             # Only allow local paths as redirect targets.
-            if next_page and next_page.startswith("/") and not next_page.startswith("//"):
-                return redirect(next_page)
+            if next_page:
+                parsed = urlparse(next_page)
+                if parsed.scheme == "" and parsed.netloc == "" and parsed.path.startswith("/") and not parsed.path.startswith("//") and "\\" not in next_page:
+                    return redirect(next_page)
             return redirect(url_for("main.dashboard"))
+        current_app.logger.warning("Failed login attempt for identity=%s", identity[:120])
         flash("The credentials were not recognized.", "danger")
     return render_template("auth/login.html", form=form)
 
@@ -269,19 +282,22 @@ def logout():
 @main.route("/dashboard")
 @login_required
 def dashboard():
+    character_count = Character.query.filter_by(owner_id=current_user.id).count()
     characters = Character.query.filter_by(owner_id=current_user.id).order_by(Character.updated_at.desc()).limit(5).all()
     memberships = CampaignMembership.query.filter_by(user_id=current_user.id).all()
     campaigns = [membership.campaign for membership in memberships]
     campaigns.sort(key=lambda item: item.created_at, reverse=True)
     upcoming_sessions = (
         SessionRecord.query.join(CampaignMembership, SessionRecord.campaign_id == CampaignMembership.campaign_id)
-        .filter(CampaignMembership.user_id == current_user.id, SessionRecord.status == "planned")
+        .filter(CampaignMembership.user_id == current_user.id, SessionRecord.status == "planned", SessionRecord.scheduled_at >= datetime.utcnow())
         .order_by(SessionRecord.scheduled_at.asc().nullslast())
         .limit(5)
         .all()
     )
+    upcoming_session_count = (SessionRecord.query.join(CampaignMembership, SessionRecord.campaign_id == CampaignMembership.campaign_id)
+        .filter(CampaignMembership.user_id == current_user.id, SessionRecord.status == "planned", SessionRecord.scheduled_at >= datetime.utcnow()).count())
     return render_template(
-        "dashboard.html", characters=characters, campaigns=campaigns, upcoming_sessions=upcoming_sessions
+        "dashboard.html", characters=characters, character_count=character_count, campaigns=campaigns, upcoming_sessions=upcoming_sessions, upcoming_session_count=upcoming_session_count
     )
 
 
@@ -299,7 +315,9 @@ def new_character():
     if request.method == "GET":
         form.player_name.data = current_user.username
     if form.validate_on_submit():
-        sheet, errors = collect_character_sheet(request.form, form.caste.data)
+        sheet_data_input = request.form.to_dict()
+        sheet_data_input.update({"personal_motes": form.personal_motes.data or "", "peripheral_motes": form.peripheral_motes.data or "", "backgrounds": form.backgrounds.data or ""})
+        sheet, errors = collect_character_sheet(sheet_data_input, form.caste.data)
         if errors:
             for error in errors:
                 flash(error, "warning")
@@ -334,13 +352,28 @@ def character_detail(character_id):
     return render_template("characters/detail.html", character=character)
 
 
+@main.route("/campaigns/<int:campaign_id>/characters/<int:character_id>")
+@login_required
+def campaign_character_detail(campaign_id, character_id):
+    campaign, membership = _campaign_membership(campaign_id)
+    _require_storyteller(membership)
+    character = Character.query.join(CampaignMembership).filter(
+        CampaignMembership.campaign_id == campaign.id,
+        CampaignMembership.character_id == character_id,
+    ).first_or_404()
+    return render_template("characters/detail.html", character=character, storyteller_view=True, campaign=campaign)
+
+
 @main.route("/characters/<int:character_id>/edit", methods=["GET", "POST"])
+
 @login_required
 def edit_character(character_id):
     character = Character.query.filter_by(id=character_id, owner_id=current_user.id).first_or_404()
     form = CharacterForm(obj=character)
     if form.validate_on_submit():
-        sheet, errors = collect_character_sheet(request.form, form.caste.data)
+        sheet_data_input = request.form.to_dict()
+        sheet_data_input.update({"personal_motes": form.personal_motes.data or "", "peripheral_motes": form.peripheral_motes.data or "", "backgrounds": form.backgrounds.data or ""})
+        sheet, errors = collect_character_sheet(sheet_data_input, form.caste.data)
         if errors:
             for error in errors:
                 flash(error, "warning")
@@ -534,7 +567,7 @@ def new_session(campaign_id):
             campaign=campaign,
             created_by=current_user,
             title=form.title.data.strip(),
-            scheduled_at=form.scheduled_at.data,
+            scheduled_at=_local_to_utc(form.scheduled_at.data),
             summary=form.summary.data or "",
         )
         db.session.add(session_record)
@@ -610,6 +643,133 @@ def add_npc(campaign_id):
             for error in field_errors:
                 flash(error, "warning")
     return redirect(url_for("main.campaign_detail", campaign_id=campaign.id))
+
+
+@main.route("/npcs/<int:npc_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_npc(npc_id):
+    npc = db.get_or_404(NPC, npc_id)
+    campaign, membership = _campaign_membership(npc.campaign_id)
+    _require_storyteller(membership)
+    form = NPCForm(obj=npc)
+    if form.validate_on_submit():
+        npc.name, npc.role, npc.description = form.name.data.strip(), form.role.data or "", form.description.data or ""
+        db.session.commit()
+        current_app.logger.info("NPC updated: npc_id=%s campaign_id=%s", npc.id, campaign.id)
+        flash("NPC record updated.", "success")
+        return redirect(url_for("main.campaign_detail", campaign_id=campaign.id))
+    return render_template("campaigns/npc_form.html", form=form, npc=npc, campaign=campaign)
+
+
+@main.route("/npcs/<int:npc_id>/delete", methods=["POST"])
+@login_required
+def delete_npc(npc_id):
+    npc = db.get_or_404(NPC, npc_id)
+    campaign, membership = _campaign_membership(npc.campaign_id)
+    _require_storyteller(membership)
+    campaign_id = campaign.id
+    db.session.delete(npc)
+    db.session.commit()
+    current_app.logger.warning("NPC deleted: npc_id=%s campaign_id=%s user_id=%s", npc_id, campaign_id, current_user.id)
+    flash("NPC removed from the campaign.", "info")
+    return redirect(url_for("main.campaign_detail", campaign_id=campaign_id))
+
+
+@main.route("/sessions/<int:session_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_session(session_id):
+    session_record = db.get_or_404(SessionRecord, session_id)
+    campaign, membership = _campaign_membership(session_record.campaign_id)
+    _require_storyteller(membership)
+    form = SessionForm(obj=session_record)
+    if request.method == "GET" and session_record.scheduled_at:
+        utc_value = session_record.scheduled_at.replace(tzinfo=timezone.utc)
+        form.scheduled_at.data = utc_value.astimezone(ZoneInfo(current_app.config.get("TIMEZONE", "America/Sao_Paulo"))).replace(tzinfo=None)
+    if form.validate_on_submit():
+        session_record.title = form.title.data.strip()
+        session_record.scheduled_at = _local_to_utc(form.scheduled_at.data)
+        session_record.summary = form.summary.data or ""
+        db.session.commit()
+        current_app.logger.info("Session updated: session_id=%s campaign_id=%s", session_record.id, campaign.id)
+        flash("Session updated.", "success")
+        return redirect(url_for("main.session_detail", session_id=session_record.id))
+    return render_template("sessions/form.html", form=form, session_record=session_record, campaign=campaign)
+
+
+@main.route("/sessions/<int:session_id>/delete", methods=["POST"])
+@login_required
+def delete_session(session_id):
+    session_record = db.get_or_404(SessionRecord, session_id)
+    campaign, membership = _campaign_membership(session_record.campaign_id)
+    _require_storyteller(membership)
+    campaign_id = campaign.id
+    db.session.delete(session_record)
+    db.session.commit()
+    current_app.logger.warning("Session deleted: session_id=%s campaign_id=%s user_id=%s", session_id, campaign_id, current_user.id)
+    flash("Session and its notes/roll history were deleted.", "info")
+    return redirect(url_for("main.campaign_detail", campaign_id=campaign_id))
+
+
+@main.route("/notes/<int:note_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_note(note_id):
+    note = db.get_or_404(SessionNote, note_id)
+    session_record = note.session
+    campaign, membership = _campaign_membership(session_record.campaign_id)
+    if note.author_id != current_user.id and not membership.is_storyteller:
+        abort(403)
+    form = SessionNoteForm(obj=note)
+    if form.validate_on_submit():
+        note.content = form.content.data.strip()
+        note.visibility = form.visibility.data if membership.is_storyteller else "party"
+        db.session.commit()
+        flash("Session note updated.", "success")
+        return redirect(url_for("main.session_detail", session_id=session_record.id))
+    return render_template("sessions/note_form.html", form=form, note=note, campaign=campaign, session_record=session_record, membership=membership)
+
+
+@main.route("/notes/<int:note_id>/delete", methods=["POST"])
+@login_required
+def delete_note(note_id):
+    note = db.get_or_404(SessionNote, note_id)
+    session_id = note.session_id
+    campaign, membership = _campaign_membership(note.session.campaign_id)
+    if note.author_id != current_user.id and not membership.is_storyteller:
+        abort(403)
+    db.session.delete(note)
+    db.session.commit()
+    current_app.logger.info("Session note deleted: note_id=%s user_id=%s", note_id, current_user.id)
+    flash("Session note deleted.", "info")
+    return redirect(url_for("main.session_detail", session_id=session_id))
+
+
+@main.route("/campaigns/<int:campaign_id>/members/<int:user_id>/remove", methods=["POST"])
+@login_required
+def remove_campaign_member(campaign_id, user_id):
+    campaign, membership = _campaign_membership(campaign_id)
+    _require_storyteller(membership)
+    target = CampaignMembership.query.filter_by(campaign_id=campaign.id, user_id=user_id).first_or_404()
+    if target.is_storyteller:
+        abort(400)
+    db.session.delete(target)
+    db.session.commit()
+    current_app.logger.warning("Campaign member removed: campaign_id=%s target_user_id=%s actor_user_id=%s", campaign.id, user_id, current_user.id)
+    flash("Player removed from the campaign.", "info")
+    return redirect(url_for("main.campaign_detail", campaign_id=campaign.id))
+
+
+@main.route("/campaigns/<int:campaign_id>/leave", methods=["POST"])
+@login_required
+def leave_campaign(campaign_id):
+    campaign, membership = _campaign_membership(campaign_id)
+    if membership.is_storyteller:
+        flash("The Storyteller cannot leave their own campaign. Delete or transfer the campaign instead.", "warning")
+        return redirect(url_for("main.campaign_detail", campaign_id=campaign.id))
+    db.session.delete(membership)
+    db.session.commit()
+    current_app.logger.info("User left campaign: campaign_id=%s user_id=%s", campaign.id, current_user.id)
+    flash("You left the campaign.", "info")
+    return redirect(url_for("main.campaigns"))
 
 
 def _perform_roll(form, campaign, session_record=None):

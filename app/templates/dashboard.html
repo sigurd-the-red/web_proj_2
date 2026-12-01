@@ -4,9 +4,9 @@
 <div class="container py-5">
   <div class="page-heading"><div class="eyebrow">The sun rises on another age</div><h1>Welcome, {{ current_user.username }}</h1><p class="muted mb-0">Your characters, campaigns, and next sessions gathered in one place.</p></div>
   <div class="row g-3 mb-4">
-    <div class="col-md-4"><div class="content-card"><div class="eyebrow">Character vault</div><div class="display-5">{{ characters|length }}</div><p class="muted">Recently updated champions</p><a href="{{ url_for('main.characters') }}">Open character vault →</a></div></div>
+    <div class="col-md-4"><div class="content-card"><div class="eyebrow">Character vault</div><div class="display-5">{{ character_count }}</div><p class="muted">Recently updated champions</p><a href="{{ url_for('main.characters') }}">Open character vault →</a></div></div>
     <div class="col-md-4"><div class="content-card"><div class="eyebrow">Campaigns</div><div class="display-5">{{ campaigns|length }}</div><p class="muted">Stories you are part of</p><a href="{{ url_for('main.campaigns') }}">Open campaign hall →</a></div></div>
-    <div class="col-md-4"><div class="content-card"><div class="eyebrow">Upcoming sessions</div><div class="display-5">{{ upcoming_sessions|length }}</div><p class="muted">Planned gatherings</p><a href="{{ url_for('main.campaigns') }}">Review schedules →</a></div></div>
+    <div class="col-md-4"><div class="content-card"><div class="eyebrow">Upcoming sessions</div><div class="display-5">{{ upcoming_session_count }}</div><p class="muted">Planned gatherings</p><a href="{{ url_for('main.campaigns') }}">Review schedules →</a></div></div>
   </div>
   <div class="row g-3">
     <div class="col-lg-6"><div class="content-card"><div class="d-flex justify-content-between align-items-center mb-3"><h3 class="mb-0">Recent characters</h3><a href="{{ url_for('main.new_character') }}">+ New</a></div>

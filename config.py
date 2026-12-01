@@ -10,7 +10,10 @@ load_dotenv(BASE_DIR / ".env")
 
 
 class Config:
-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-change-me-before-deployment")
+    SECRET_KEY = os.getenv("SECRET_KEY")
+    APP_ENV = os.getenv("APP_ENV", "production").lower()
+    LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+    TIMEZONE = os.getenv("TIMEZONE", "America/Sao_Paulo")
     SQLALCHEMY_DATABASE_URI = os.getenv(
         "DATABASE_URL", f"sqlite:///{(BASE_DIR / 'instance' / 'exalted.db').as_posix()}"
     )
