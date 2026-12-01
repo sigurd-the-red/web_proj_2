@@ -56,7 +56,7 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 - Jinja2 templates
 - Flask-WTF and WTForms (including CSRF protection)
 - Flask-Login
-- Flask-SQLAlchemy / SQLAlchemy
+- Flask-SQLAlchemy / SQLAlchemy (creates missing tables at startup)
 - SQLite by default; another SQLAlchemy-supported database can be configured with `DATABASE_URL`
 - python-dotenv for environment configuration; `LOG_LEVEL` controls logging, `TIMEZONE` controls displayed/entered local times, and production requires an explicitly configured `SECRET_KEY`
 - Bootstrap 5, Leaflet, and the original custom CSS/JavaScript builder
@@ -89,7 +89,6 @@ exalted-flask/
 ├── instance/                    # Local SQLite database and log directory at runtime
 ├── tests/test_app.py            # Account, budget, permissions, and dice tests
 ├── pytest.ini                   # Ensures project root is on pytest's import path
-├── migrations/                  # Generated and committed Flask-Migrate revisions
 ├── config.py                    # Environment-based configuration
 ├── run.py                       # Local entry point and WSGI import target
 ├── requirements.txt
@@ -125,24 +124,16 @@ Python 3.10 or newer is recommended.
    ```
 
    Copy the random value printed by Python into `.env`, filling the empty `SECRET_KEY=` value. Keep `APP_ENV=development` for local testing; the default environment without an explicit setting is production and refuses to start without a secret key. Keep `SESSION_COOKIE_SECURE=false` for local HTTP testing. Keep `.env` private; it is excluded from Git by `.gitignore`.
-6. Initialize and apply the database migration (first run only):
-
-   ```powershell
-   $env:FLASK_APP = "run.py"
-   .\.venv\Scripts\python.exe -m flask db init
-   .\.venv\Scripts\python.exe -m flask db migrate -m "Initial schema"
-   .\.venv\Scripts\python.exe -m flask db upgrade
-   ```
-
-   Commit the generated `migrations/` folder to Git. On later updates, create a new migration with `flask db migrate -m "Describe schema change"` and apply it with `flask db upgrade`.
-
-7. Start the application:
+6. Start the application. The app creates any missing database tables automatically on startup; no migration command is required. The SQLite database is created at `instance/exalted.db`.
 
    ```powershell
    .\.venv\Scripts\python.exe run.py
    ```
 
-8. Visit `http://127.0.0.1:5000` in your browser. The development server listens only on this computer. Stop it with `Ctrl+C` in PowerShell. Do not change the host to `0.0.0.0` or expose this development server to the internet.
+7. Visit `http://127.0.0.1:5000` in your browser. The development server listens only on this computer. Stop it with `Ctrl+C` in PowerShell. Do not change the host to `0.0.0.0` or expose this development server to the internet.
+
+If you change the models while the database is still disposable and do not need its contents, stop the app and delete `instance\exalted.db`; the next start will create a fresh database using the current models. `db.create_all()` creates missing tables but does not alter existing tables or columns.
+
 
 To run the automated tests, install the test dependency and execute pytest:
 
@@ -155,16 +146,36 @@ The SQLite database is stored in `instance\exalted.db`; logs are stored in `inst
 
 ### macOS / Linux
 
-1. Create and enter a virtual environment:
+Run these commands from the extracted `exalted-flask` project directory. If `python3 -m venv` is unavailable on Debian/Ubuntu, install the `python3-venv` package first.
+
+1. Create and activate a virtual environment, then install application and test dependencies:
 
    ```bash
-   python -m venv .venv
+   python3 -m venv .venv
    source .venv/bin/activate
+   python -m pip install --upgrade pip
+   python -m pip install -r requirements-dev.txt
    ```
 
-2. Install dependencies with `pip install -r requirements.txt`.
-3. Copy `.env.example` to `.env` and replace `SECRET_KEY` with a random value.
-4. Run `python run.py` and visit `http://127.0.0.1:5000`.
+2. Create `.env` only if it does not already exist, generate a secret, and edit the file:
+
+   ```bash
+   cp .env.example .env
+   python -c "import secrets; print(secrets.token_hex(32))"
+   nano .env
+   ```
+
+   Put the generated value after `SECRET_KEY=`. Keep `APP_ENV=development`, `LOG_LEVEL=DEBUG`, `TIMEZONE=America/Sao_Paulo`, and `SESSION_COOKIE_SECURE=false` for local HTTP testing. Do not overwrite an existing `.env` or its secret key.
+3. Run the automated tests, then start the application:
+
+   ```bash
+   python -m pytest -q
+   python run.py
+   ```
+
+   The app creates missing database tables automatically at startup; no migration command is required. Visit `http://127.0.0.1:5000`. Stop it with `Ctrl+C`. The development server binds only to this computer and should not be exposed directly to the internet.
+
+If you change the models while the database is still disposable and do not need its contents, stop the app and delete `instance/exalted.db`; the next start creates a fresh database from the current models. `db.create_all()` creates missing tables but does not alter existing tables or columns.
 
 ## User guide
 
@@ -239,7 +250,7 @@ The application registers 34 application routes (plus Flask's static-file route)
 
 ## Deployment on PythonAnywhere
 
-1. On your development computer, create the initial migration with `flask db init`, `flask db migrate -m "Initial schema"`, and `flask db upgrade`. Commit the generated `migrations/` directory and push it to the group's GitHub repository. Then create a PythonAnywhere account.
+1. Push the application code to the group's GitHub repository, then create a PythonAnywhere account.
 2. Open a Bash console on PythonAnywhere and clone the repository:
 
    ```bash
@@ -251,7 +262,6 @@ The application registers 34 application routes (plus Flask's static-file route)
    cp .env.example .env
    # Edit .env: set SECRET_KEY, APP_ENV=production, LOG_LEVEL=INFO,
    # TIMEZONE=America/Sao_Paulo, SESSION_COOKIE_SECURE=true
-   flask db upgrade
    ```
 
 3. Edit `.env` and set a long, random `SECRET_KEY`. Set `SESSION_COOKIE_SECURE=true` on the HTTPS PythonAnywhere deployment. Ensure the `instance/` directory is writable by the PythonAnywhere account. The default SQLite database will be located there.
@@ -271,7 +281,7 @@ The application registers 34 application routes (plus Flask's static-file route)
 7. Reload the web app from the PythonAnywhere **Web** tab and test registration, character creation, campaign creation, and a session roll.
 8. Add the resulting application URL to the group submission and to the preamble above.
 
-For an existing deployment, back up `instance/exalted.db` before replacing code or changing the schema. The project uses Flask-Migrate/Alembic; the application does not silently create or alter tables at startup. Initialize and apply migrations before the first run, and create a new migration for each later schema change.
+The application creates missing tables automatically when it starts. This lightweight setup is intended for the pre-launch project while its data is disposable. If the models change and you do not need the existing data, stop the application and delete `instance/exalted.db`; the next start creates a new database from the current models. Existing tables are not altered in place. Once the application has real users and valuable data, do not delete the live database when changing its structure; plan a non-destructive database update first.
 
 ## Logging and tests
 

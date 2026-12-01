@@ -55,6 +55,15 @@ def test_registration_and_dashboard(client):
     assert client.get("/dashboard").status_code == 200
 
 
+def test_campaign_form_and_character_list_templates_load(client):
+    register(client)
+    campaign_form = client.get("/campaigns/new")
+    character_list = client.get("/characters")
+
+    assert campaign_form.status_code == 200
+    assert character_list.status_code == 200
+
+
 def test_login_logout(client):
     register(client)
     client.post("/logout", follow_redirects=True)

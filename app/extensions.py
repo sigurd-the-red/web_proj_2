@@ -9,6 +9,3 @@ db = SQLAlchemy()
 login_manager = LoginManager()
 csrf = CSRFProtect()
 
-from flask_migrate import Migrate
-
-migrate = Migrate()

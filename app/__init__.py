@@ -11,7 +11,7 @@ from flask import Flask, render_template, request
 from flask_login import current_user
 
 from config import Config
-from .extensions import csrf, db, login_manager, migrate
+from .extensions import csrf, db, login_manager
 
 
 def create_app(test_config=None):
@@ -32,14 +32,19 @@ def create_app(test_config=None):
     os.makedirs(log_directory, exist_ok=True)
 
     db.init_app(app)
-    migrate.init_app(app, db)
     csrf.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = "main.login"
     login_manager.login_message = "Sign in to enter this part of Creation."
     login_manager.login_message_category = "info"
 
-    from .models import User
+    # Import every model so SQLAlchemy knows the complete metadata, then create
+    # any missing tables. This project intentionally uses a disposable SQLite
+    # database during development and does not require schema migrations.
+    from .models import User  # noqa: F401
+
+    with app.app_context():
+        db.create_all()
 
     @login_manager.user_loader
     def load_user(user_id):
@@ -70,8 +75,9 @@ def create_app(test_config=None):
 
     @app.errorhandler(500)
     def internal_error(error):
+        # Flask already logs the uncaught exception before invoking this handler.
+        # Rolling back here keeps the scoped SQLAlchemy session usable for the response.
         db.session.rollback()
-        app.logger.exception("Unhandled application error")
         return render_template("errors/500.html"), 500
 
     if not app.testing:
