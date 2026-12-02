@@ -42,6 +42,9 @@ def create_app(test_config=None):
     # any missing tables. This project intentionally uses a disposable SQLite
     # database during development and does not require schema migrations.
     from .models import User  # noqa: F401
+    from .events import register_default_observers
+
+    register_default_observers()
 
     with app.app_context():
         db.create_all()

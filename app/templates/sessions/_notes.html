@@ -1,0 +1,21 @@
+{# Visible session notes. Rendered with the page and re-rendered by the "notes" live panel. #}
+{% for note in notes %}
+<div class="live-row py-3">
+  <div class="d-flex justify-content-between gap-2">
+    <strong>{{ note.author.username if note.author else 'Former member' }}</strong>
+    <span class="small muted">{{ note.created_at|localtime('%b %d, %Y %H:%M') }} · {{ 'Storyteller only' if note.visibility == 'gm' else 'Party' }}</span>
+  </div>
+  <p class="mb-0 mt-2">{{ note.content }}</p>
+  {% if note.author_id == current_user.id or membership.is_storyteller %}
+  <div class="d-flex gap-2 mt-2">
+    <a class="btn btn-outline-gold btn-sm" href="{{ url_for('main.edit_note', note_id=note.id) }}">Edit</a>
+    <form method="post" action="{{ url_for('main.delete_note', note_id=note.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-danger-soft btn-sm">Delete</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<p class="muted">No notes are visible yet.</p>
+{% endfor %}

@@ -1,0 +1,30 @@
+{# Party roster rows. Rendered with the page and re-rendered by the "roster" live panel. #}
+{% for member in campaign.memberships %}
+<div class="stat-row py-2">
+  <div>
+    <strong>{{ member.user.username }}</strong>
+    <div class="small muted">
+      {{ 'Storyteller' if member.is_storyteller else 'Player' }}
+      {%- if member.character %} ·
+        {% if membership.is_storyteller -%}
+          <a href="{{ url_for('main.campaign_character_detail', campaign_id=campaign.id, character_id=member.character.id) }}">{{ member.character.name }} ({{ member.character.caste }})</a>
+        {%- elif member.character.owner_id == current_user.id -%}
+          <a href="{{ url_for('main.character_detail', character_id=member.character.id) }}">{{ member.character.name }} ({{ member.character.caste }})</a>
+        {%- else -%}
+          {{ member.character.name }} ({{ member.character.caste }})
+        {%- endif %}
+      {%- endif %}
+    </div>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    {% if member.is_storyteller %}
+      <span class="badge badge-gold">GM</span>
+    {% elif membership.is_storyteller %}
+      <form method="post" action="{{ url_for('main.remove_campaign_member', campaign_id=campaign.id, user_id=member.user_id) }}" onsubmit="return confirm('Remove this player from the campaign?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-danger-soft">Remove</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}

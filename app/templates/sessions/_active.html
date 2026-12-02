@@ -1,0 +1,9 @@
+{# Members currently on the live Session screen. Re-rendered by the "active" live panel. #}
+{% for user in active %}
+<div class="live-row py-2">
+  <strong>{{ user.username }}{% if user.user_id == current_user.id %} (you){% endif %}</strong>
+  <div class="small muted">{{ 'Storyteller' if user.role == 'storyteller' else 'Player' }}{% if user.character %} · {{ user.character }}{% endif %}</div>
+</div>
+{% else %}
+<p class="muted">Nobody is here yet.</p>
+{% endfor %}

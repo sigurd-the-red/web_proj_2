@@ -4,7 +4,7 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import Campaign, CampaignMembership, Character, RollRecord, User
+from app.models import Campaign, CampaignMembership, Character, RollRecord, SessionNote, SessionPresence, SessionRecord, User
 
 
 @pytest.fixture()
@@ -172,25 +172,174 @@ def test_non_member_gets_403_for_campaign(client, app):
     assert b"Forbidden" in response.data
 
 
+def _make_session(client, app, name):
+    client.post("/campaigns/new", data={"name": name, "setting_location": "Creation"})
+    with app.app_context():
+        campaign_id = Campaign.query.filter_by(name=name).one().id
+    client.post(f"/campaigns/{campaign_id}/sessions/new", data={"title": "Opening"})
+    with app.app_context():
+        session_id = SessionRecord.query.filter_by(campaign_id=campaign_id).one().id
+    return campaign_id, session_id
+
+
 def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
     register(client, "roller", "roller@example.com")
-    client.post("/campaigns/new", data={"name": "Dice chronicle", "setting_location": "Creation"})
-    with app.app_context():
-        campaign = Campaign.query.filter_by(name="Dice chronicle").one()
-        campaign_id = campaign.id
+    _campaign_id, session_id = _make_session(client, app, "Dice chronicle")
     import app.routes as routes
+    # Rolling before joining the Session screen is refused.
+    assert client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "standard"}).status_code == 403
+    assert client.get(f"/sessions/{session_id}/live").status_code == 200
     values = iter([0, 5])  # d10 results 1 and 6: no successes and at least one 1 => botch
     monkeypatch.setattr(routes.secrets, "randbelow", lambda _n: next(values))
-    client.post(f"/campaigns/{campaign_id}/roll", data={"pool": 2, "difficulty": 1, "roll_type": "standard"})
+    assert client.post(f"/sessions/{session_id}/roll", data={"pool": 2, "difficulty": 1, "roll_type": "standard"}).status_code == 200
     with app.app_context():
         botch = RollRecord.query.order_by(RollRecord.id.desc()).first()
         assert botch.is_botch is True
         assert botch.successes == 0
+        assert botch.session_id == session_id
     values = iter([9])  # a 10 on a damage roll is one success
     monkeypatch.setattr(routes.secrets, "randbelow", lambda _n: next(values))
-    client.post(f"/campaigns/{campaign_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "damage"})
+    client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "damage"})
     with app.app_context():
         damage = RollRecord.query.order_by(RollRecord.id.desc()).first()
         assert damage.dice == [10]
         assert damage.successes == 1
         assert damage.is_botch is False
+
+
+def test_session_shows_active_members_and_blocks_outsiders(client, app):
+    register(client, "teller", "teller@example.com")
+    campaign_id, session_id = _make_session(client, app, "Live chronicle")
+    with app.app_context():
+        code = Campaign.query.get(campaign_id).invite_code
+    client.get(f"/sessions/{session_id}/live")
+    client.post("/logout")
+    register(client, "player", "player@example.com")
+    client.post("/campaigns/join", data={"invite_code": code, "character_id": 0})
+    client.get(f"/sessions/{session_id}/live")
+    feed = client.get(
+        f"/campaigns/{campaign_id}/updates",
+        query_string={"panels": "active", "session": session_id, "after": 0, "heartbeat": 1},
+    ).get_json()
+    assert feed["counts"]["active"] == 2
+    assert "teller" in feed["panels"]["active"] and "player (you)" in feed["panels"]["active"]
+    client.post(f"/sessions/{session_id}/live/leave")
+    with app.app_context():
+        assert SessionPresence.query.filter_by(session_id=session_id).count() == 1  # only the Storyteller remains
+    client.post("/logout")
+    register(client, "outsider", "outsider@example.com")
+    assert client.get(f"/sessions/{session_id}/live").status_code == 403
+    assert client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "standard"}).status_code == 403
+
+
+def test_character_player_name_is_always_the_logged_in_user(client, app):
+    register(client, "solara", "solara@example.com")
+    payload = valid_character_payload("Forged Name")
+    payload["player_name"] = "someone else"  # a tampered request must be ignored
+    assert client.post("/characters/new", data=payload).status_code == 302
+    with app.app_context():
+        character = Character.query.filter_by(name="Forged Name").one()
+        assert character.player_name == "solara"
+        character_id = character.id
+    payload["player_name"] = "another attempt"
+    assert client.post(f"/characters/{character_id}/edit", data=payload).status_code == 302
+    with app.app_context():
+        assert db.session.get(Character, character_id).player_name == "solara"
+    import re
+
+    html = client.get("/characters/new").get_data(as_text=True)
+    assert re.search(r'"player_name":\s*"solara"', html)  # prefilled for the builder script
+
+
+def test_updates_feed_reports_rolls_notes_and_roster(client, app):
+    register(client, "teller", "teller@example.com")
+    campaign_id, session_id = _make_session(client, app, "Feed chronicle")
+    with app.app_context():
+        code = Campaign.query.get(campaign_id).invite_code
+    feed_url = f"/campaigns/{campaign_id}/updates"
+    scope = {"panels": "roster,rolls,notes", "session": session_id}
+
+    # A page opened now has nothing stale.
+    cursor = client.get(feed_url, query_string=scope).get_json()["cursor"]
+    quiet = client.get(feed_url, query_string={**scope, "after": cursor}).get_json()
+    assert quiet["panels"] == {}
+
+    # A new note refreshes only the notes panel.
+    client.post(f"/sessions/{session_id}", data={"content": "The gate was open.", "visibility": "party"})
+    feed = client.get(feed_url, query_string={**scope, "after": cursor}).get_json()
+    assert list(feed["panels"]) == ["notes"]
+    assert "The gate was open." in feed["panels"]["notes"]
+    cursor = feed["cursor"]
+
+    # A note posted by the page's script (fetch) answers with JSON instead of a redirect.
+    response = client.post(
+        f"/sessions/{session_id}", data={"content": "Second note", "visibility": "party"},
+        headers={"X-Requested-With": "fetch"},
+    )
+    assert response.get_json() == {"ok": True}
+    bad = client.post(f"/sessions/{session_id}", data={"content": "", "visibility": "party"}, headers={"X-Requested-With": "fetch"})
+    assert bad.status_code == 400 and bad.get_json()["error"]
+    cursor = client.get(feed_url, query_string={**scope, "after": cursor}).get_json()["cursor"]
+
+    # Entering the Session screen and rolling refresh the active list and the roll history.
+    client.get(f"/sessions/{session_id}/live")
+    client.post(f"/sessions/{session_id}/roll", data={"pool": 3, "difficulty": 1, "roll_type": "standard"})
+    feed = client.get(feed_url, query_string={**scope, "panels": "active,rolls", "after": cursor}).get_json()
+    assert set(feed["panels"]) == {"active", "rolls"}
+    assert "d10 vs difficulty 1" in feed["panels"]["rolls"]
+    cursor = feed["cursor"]
+
+    # A player joining the campaign refreshes the roster for the storyteller.
+    client.post("/logout")
+    register(client, "player", "player@example.com")
+    client.post("/campaigns/join", data={"invite_code": code, "character_id": 0})
+    client.post("/logout")
+    client.post("/login", data={"identity": "teller", "password": "radiant-password"})
+    feed = client.get(feed_url, query_string={**scope, "after": cursor}).get_json()
+    assert "player" in feed["panels"]["roster"]
+    assert feed["counts"]["roster"] == 2
+    cursor = feed["cursor"]
+
+    # ... and so does the storyteller removing them again.
+    with app.app_context():
+        player_id = User.query.filter_by(username="player").one().id
+    client.post(f"/campaigns/{campaign_id}/members/{player_id}/remove")
+    feed = client.get(feed_url, query_string={**scope, "after": cursor}).get_json()
+    assert feed["counts"]["roster"] == 1
+
+
+def test_private_notes_stay_private_in_the_feed(client, app):
+    register(client, "teller", "teller@example.com")
+    campaign_id, session_id = _make_session(client, app, "Secret chronicle")
+    with app.app_context():
+        code = Campaign.query.get(campaign_id).invite_code
+    client.post(f"/sessions/{session_id}", data={"content": "Only the GM knows.", "visibility": "gm"})
+    client.post("/logout")
+    register(client, "player", "player@example.com")
+    client.post("/campaigns/join", data={"invite_code": code, "character_id": 0})
+    feed = client.get(
+        f"/campaigns/{campaign_id}/updates", query_string={"panels": "notes", "session": session_id, "after": 0}
+    ).get_json()
+    assert "Only the GM knows." not in feed["panels"].get("notes", "")
+
+
+def test_leaving_the_session_screen_is_published(client, app):
+    register(client, "teller", "teller@example.com")
+    campaign_id, session_id = _make_session(client, app, "Leaving chronicle")
+    client.get(f"/sessions/{session_id}/live")
+    cursor = client.get(
+        f"/campaigns/{campaign_id}/updates", query_string={"panels": "active", "session": session_id}
+    ).get_json()["cursor"]
+    client.post(f"/sessions/{session_id}/live/leave")
+    feed = client.get(
+        f"/campaigns/{campaign_id}/updates", query_string={"panels": "active", "session": session_id, "after": cursor}
+    ).get_json()
+    assert feed["counts"]["active"] == 0
+
+
+def test_updates_feed_requires_membership(client, app):
+    register(client, "teller", "teller@example.com")
+    campaign_id, _session_id = _make_session(client, app, "Closed chronicle")
+    client.post("/logout")
+    register(client, "outsider", "outsider@example.com")
+    assert client.get(f"/campaigns/{campaign_id}/updates", query_string={"panels": "roster"}).status_code == 403

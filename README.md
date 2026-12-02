@@ -26,7 +26,7 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 ### User accounts and character sheets
 
 - Register, sign in, and sign out. Passwords are stored as password hashes.
-- Create, view, edit, and delete Solar character sheets.
+- Create, view, edit, and delete Solar character sheets. The **Player** field is always your own account name: it is shown read-only in the builder and set by the server, so it cannot be changed (a tampered request is ignored).
 - Character sheets store the Caste, concept, Nature, Anima, Physical/Social/Mental Attributes, Abilities, specialties, Virtues, Willpower, Essence, motes, and backgrounds.
 - The browser provides live point-spend feedback. The server independently validates submitted values and point budgets, so bypassing JavaScript does not bypass the rules enforced by the application.
 - Attribute priorities must use 8, 6, and 4 points exactly once. Attribute dots range from 1 to 5. The five Caste-favored Abilities receive a starting dot; up to 20 additional Ability dots can be distributed. Abilities range from 0 to 5. Willpower ranges from 1 to 10, Essence from 1 to 5, and Virtues from 1 to 5.
@@ -38,14 +38,15 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 - Players can join with one of their own characters or join before choosing a character, then update their campaign character later from the campaign page.
 - The Storyteller can edit or delete their campaign, create/edit/delete NPCs, and create/edit/delete scheduled sessions.
 - Every participant can open campaign sessions and add party-visible notes. Authors can edit/delete their own notes; the Storyteller can edit/delete all notes and can add private notes visible only to the Storyteller. The Storyteller can remove players, and players can leave campaigns.
-- Campaign and session pages include a persistent d10 roller. Rolls are saved in the campaign/session record.
+- Each scheduled session has a live **Session** screen listing the campaign members currently present. Only members present on that screen can roll d10s; rolls are saved to the session record.
+- **Live updates (no page reloads).** The party roster, session notes, roll history and the active-users list refresh on their own when someone rolls, posts a note, joins/leaves/is removed from the campaign, or enters/leaves the Session screen. See [Live updates](#live-updates-observer-pattern) below.
 
 ## Assignment requirements checklist
 
 | Requirement | Implementation |
 |---|---|
 | At least 5 routes | More than 20 routes covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
-| At least 3 models | 8 models: `User`, `Character`, `Campaign`, `CampaignMembership`, `SessionRecord`, `SessionNote`, `NPC`, and `RollRecord` |
+| At least 3 models | 9 models: `User`, `Character`, `Campaign`, `CampaignMembership`, `SessionRecord`, `SessionPresence`, `SessionNote`, `NPC`, and `RollRecord` |
 | At least 2 forms | 10 Flask-WTF forms: registration, login, character, campaign, join campaign, character selection, session, session note, NPC, and dice roller |
 | Debug / information logging | Python logging with a rotating file at `instance/logs/exalted.log`; `LOG_LEVEL` configures the logger independently of Flask debug mode (DEBUG logs request paths; important changes are INFO/WARNING) |
 | Persistent storage | Flask-SQLAlchemy with SQLite by default |
@@ -69,7 +70,8 @@ exalted-flask/
 │   ├── __init__.py              # Flask application factory, extension setup, logging
 │   ├── extensions.py            # SQLAlchemy and Flask-Login instances
 │   ├── forms.py                 # Flask-WTF forms
-│   ├── models.py                # User, Character, Campaign, Membership, Session, NPC, Note, Roll
+│   ├── models.py                # User, Character, Campaign, Membership, Session, NPC, Note, Roll, ChangeEvent
+│   ├── events.py                # Observer pattern: EventBus (subject) + observers that record/log changes
 │   ├── routes.py                # HTTP routes, permissions, validation, dice logic
 │   ├── templates/
 │   │   ├── base.html            # Shared navigation, flashes, footer
@@ -79,11 +81,14 @@ exalted-flask/
 │   │   ├── dashboard.html       # Signed-in user's overview
 │   │   ├── auth/                # Login and registration
 │   │   ├── characters/          # Character list, builder, character detail
-│   │   ├── campaigns/           # Campaign list, form, Storyteller dashboard
-│   │   └── sessions/            # Session details, notes, and roll history
+│   │   ├── campaigns/           # Campaign list, form, Storyteller dashboard, _roster.html live panel
+│   │   └── sessions/            # Session details, live screen, _notes/_rolls/_active.html live panels
 │   └── static/
 │       ├── css/styles.css       # Supplied theme plus application components
 │       ├── js/character.js      # Caste bonuses and client-side dot allocation
+│       ├── js/live_updates.js   # LiveChannel: polls the change feed and refreshes panels (observer)
+│       ├── js/session_live.js   # Live Session screen: dice form and leave beacon
+│       ├── js/session_notes.js  # Posts notes without a reload
 │       ├── js/map.js            # Leaflet markers and location popups
 │       └── assets/creation-map.svg # Local map background; replaceable asset
 ├── instance/                    # Local SQLite database and log directory at runtime
@@ -185,7 +190,7 @@ Open **Join the Chronicle**, provide a username, email, and password, then submi
 
 ### 2. Create a Solar character
 
-Open **Characters → Create Solar**. Enter the character identity and choose one of the five Solar Castes. Select Physical, Social, and Mental priorities using 8, 6, and 4 points once each. Distribute Attribute dots within those budgets. The selected Caste determines the five favored Abilities, which start at one dot; distribute up to 20 more Ability dots. Enter specialties, Virtues, Willpower, Essence, motes, and backgrounds, then save. The server validates the submitted sheet before it is stored.
+Open **Characters → Create Solar**. Enter the character identity (the Player field is your account name and is locked) and choose one of the five Solar Castes. Select Physical, Social, and Mental priorities using 8, 6, and 4 points once each. Distribute Attribute dots within those budgets. The selected Caste determines the five favored Abilities, which start at one dot; distribute up to 20 more Ability dots. Enter specialties, Virtues, Willpower, Essence, motes, and backgrounds, then save. The server validates the submitted sheet before it is stored.
 
 Open a saved sheet to review its values, edit it, or delete it.
 
@@ -201,7 +206,7 @@ Open **Campaigns**, enter the invitation code, and optionally select one of your
 
 ### 5. Run sessions and keep a chronicle
 
-Open a campaign and select a session. The session page contains the date, session brief, notes, roll history, and a d10 roller. Players' notes are visible to the party. The Storyteller may choose **Storyteller only** for private preparation or secrets. The Storyteller can switch a session between planned and completed.
+Open a campaign and select a session. The session page contains the date, session brief, notes and roll history; **Join Session** opens the live Session screen, where present members see each other and roll d10s. Players' notes are visible to the party. The Storyteller may choose **Storyteller only** for private preparation or secrets. The Storyteller can switch a session between planned and completed.
 
 ### 6. Roll dice
 
@@ -245,8 +250,10 @@ The application registers 34 application routes (plus Flask's static-file route)
 | POST | `/notes/<note_id>/delete` | Delete own note or any note (Storyteller) |
 | POST | `/campaigns/<campaign_id>/members/<user_id>/remove` | Remove player (Storyteller) |
 | POST | `/campaigns/<campaign_id>/leave` | Leave campaign (player) |
-| POST | `/campaigns/<campaign_id>/roll` | Roll dice in campaign (member) |
-| POST | `/sessions/<session_id>/roll` | Roll dice in session (member) |
+| GET | `/sessions/<session_id>/live` | Live Session screen (member) |
+| GET | `/campaigns/<campaign_id>/updates` | Live change feed polled by open pages: fresh HTML for stale panels; optional presence heartbeat (member) |
+| POST | `/sessions/<session_id>/live/leave` | Leave the Session screen (member) |
+| POST | `/sessions/<session_id>/roll` | Roll dice in session (active member only, JSON) |
 
 ## Deployment on PythonAnywhere
 
@@ -283,6 +290,23 @@ The application registers 34 application routes (plus Flask's static-file route)
 
 The application creates missing tables automatically when it starts. This lightweight setup is intended for the pre-launch project while its data is disposable. If the models change and you do not need the existing data, stop the application and delete `instance/exalted.db`; the next start creates a new database from the current models. Existing tables are not altered in place. Once the application has real users and valuable data, do not delete the live database when changing its structure; plan a non-destructive database update first.
 
+## Live updates (observer pattern)
+
+Open pages no longer need a manual reload. The design is an observer pattern on both ends:
+
+**Server (`app/events.py`).** `EventBus` is the *subject*. Routes call `bus.publish(topic, campaign_id=..., session_id=...)` after a change, with topics `roster`, `notes`, `rolls` and `presence`, and know nothing about who listens. Observers are subscribed in `create_app`: `record_change` appends a row to the `ChangeEvent` table (the change feed) in the same transaction as the change, and `log_change` writes a debug log line. Because the feed lives in the database, it also works with several server processes. Silent departures (closed laptop, lost connection) are detected by the presence heartbeat and published as `presence` events too.
+
+**Browser (`static/js/live_updates.js`).** `LiveChannel` is the client-side subject: it polls `GET /campaigns/<id>/updates?after=<last event id>&panels=...`. The server answers with the new cursor plus freshly rendered HTML (the same Jinja partials used for the first page load, so permissions such as Storyteller-only notes are applied server-side) for only those panels whose topics changed. Each element marked `data-live-panel="<name>"` is an observer that swaps in the new HTML; other scripts can `channel.subscribe(name, callback)`.
+
+| Panel | Page | Refreshes when |
+|---|---|---|
+| `roster` | Campaign page | a player joins, leaves, is removed, or changes their campaign character |
+| `notes` | Session page | a note is added, edited or deleted |
+| `rolls` | Session page and live Session screen | a die roll is made |
+| `active` | Live Session screen | someone enters/leaves the screen, or the roster changes |
+
+Pages poll every 3 s (live screen, which doubles as the presence heartbeat) or 4–5 s (other pages, paused while the tab is hidden). To add a new live panel: create a `_panel.html` partial, add its topics to `PANEL_TOPICS` and a branch in `_render_panel` in `routes.py`, publish the event where the change happens, and mark the container with `data-live-panel`.
+
 ## Logging and tests
 
 - Logs: `instance/logs/exalted.log` (rotating file handler).
@@ -293,12 +317,12 @@ The application creates missing tables automatically when it starts. This lightw
   pytest -q
   ```
 
-The tests cover application initialization, account registration/login, character persistence, campaign creation, invitation-based membership, invalid Attribute point budgets, forbidden access to another campaign, botches, and damage-roll 10s.
+The tests cover application initialization, account registration/login, character persistence, campaign creation, invitation-based membership, invalid Attribute point budgets, forbidden access to another campaign, botches, damage-roll 10s, the locked Player name, and the live change feed (rolls, notes, roster, presence, note privacy and membership checks).
 
 ## Notes and limitations
 
 - The supplied source is presented as Exalted 1st Edition. The character builder and dice roller implement the allocation and resolution rules explicitly represented in the supplied JavaScript and mechanics page; they are not a complete implementation of every rule in the tabletop books.
-- The application is a campaign-management companion, not a full virtual tabletop. It does not yet provide grid combat, initiative automation, map drawing, live chat, file uploads, or real-time synchronization.
+- The application is a campaign-management companion, not a full virtual tabletop. It does not yet provide grid combat, initiative automation, map drawing, live chat, or file uploads. Live updates use short polling (every 3–5 s) rather than WebSockets, which keeps it compatible with PythonAnywhere's WSGI hosting.
 - The Storyteller's ability to create and manage a campaign is permission-checked on the server. Character sheets are private to their owner by default. The Storyteller can view a read-only copy of a character sheet when its owner has assigned that character to the Storyteller’s campaign.
 - The map image is a new schematic asset because the referenced JPEG was absent from the supplied files. The original seven location descriptions were retained. Their numeric coordinates came from the missing original JPEG and cannot be verified against the replacement schematic; if the group has `exalted_map.jpeg`, replace the SVG and restore/verify those original coordinates before presenting the map as geographically accurate.
 
@@ -334,8 +358,10 @@ The tests cover application initialization, account registration/login, characte
 | POST | `/campaigns/<id>/npcs` | Create NPC (Storyteller) |
 | GET, POST | `/npcs/<id>/edit` | Edit NPC (Storyteller) |
 | POST | `/npcs/<id>/delete` | Delete NPC (Storyteller) |
-| POST | `/campaigns/<id>/roll` | Roll dice in campaign |
-| POST | `/sessions/<id>/roll` | Roll dice in session |
+| GET | `/sessions/<id>/live` | Live Session screen |
+| GET | `/campaigns/<id>/updates` | Live change feed: fresh HTML for stale panels (JSON) |
+| POST | `/sessions/<id>/live/leave` | Leave the Session screen |
+| POST | `/sessions/<id>/roll` | Roll dice in session (active members only) |
 | GET | `/campaigns/<id>/characters/<character_id>` | Storyteller read-only character sheet |
 | GET, POST | `/notes/<id>/edit` | Edit own note / Storyteller edit |
 | POST | `/notes/<id>/delete` | Delete own note / Storyteller delete |

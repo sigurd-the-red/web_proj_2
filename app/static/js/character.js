@@ -15,7 +15,17 @@ const createTextInput = ({ container, label, tooltip = null }) => {
   htmlLabel.htmlFor = fieldId;
   input.id = fieldId;
   input.name = fieldName;
-  input.required = label === "Name" || label === "Player";
+  input.required = label === "Name";
+
+  if (label === "Player") {
+    // The character is always made for the logged-in account; the server fills this in and
+    // ignores anything submitted, so the field is display-only.
+    input.readOnly = true;
+    input.tabIndex = -1;
+    input.classList.add("readonly-field");
+    input.title = "Your account name. It cannot be changed.";
+    input.setAttribute("aria-readonly", "true");
+  }
 
   if (tooltip) {
     tooltipElement.textContent = "ⓘ";
@@ -263,6 +273,11 @@ document.addEventListener("DOMContentLoaded", function () {
     input.dataset.prev = input.value;
 
     input.addEventListener("input", function () {
+      const typed = parseInt(this.value);
+      if (Number.isNaN(typed) || typed < 1 || typed > 5) {
+        this.value = this.dataset.prev;
+        return;
+      }
       let category = this.dataset.category;
       let max = parseInt(document.getElementById(category + "-max").innerText) || 0;
       let categoryInputs = document.querySelectorAll(
@@ -321,7 +336,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const oldBase = parseInt(input.dataset.base) || 0;
       const nextBase = favored.includes(input.name) ? 1 : 0;
       const current = parseInt(input.value) || 0;
-      if (nextBase > oldBase && current < nextBase) input.value = nextBase;
+      input.value = Math.max(nextBase, Math.min(5, current - oldBase + nextBase));
       input.dataset.base = nextBase;
       input.dataset.prev = input.value;
     });
@@ -333,6 +348,12 @@ document.addEventListener("DOMContentLoaded", function () {
   abilityInputs.forEach((input) => {
     input.addEventListener("input", function () {
       let base = parseInt(this.dataset.base) || 0;
+      const typed = parseInt(this.value);
+      if (Number.isNaN(typed) || typed > 5) {
+        this.value = this.dataset.prev;
+        calculateAbilityPoints();
+        return;
+      }
 
       // Prevent dropping below the base caste dot
       if (parseInt(this.value) < base) {
