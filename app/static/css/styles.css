@@ -55,7 +55,7 @@ hr {
   border-bottom: 1px solid var(--accent-gold);
   box-shadow: 0 4px 15px rgba(197, 160, 89, 0.1);
 
-  z-index: 1000; /* Ensure navbar stays above map */
+  z-index: 1100; /* Ensure navbar stays above map controls */
 }
 
 .navbar-brand {
@@ -257,8 +257,12 @@ a { color: var(--accent-glow); }
 a:hover { color: #f0d99e; }
 .panel, .content-card, .campaign-card, .character-card, .session-card {
   background: var(--dark-panel); border: 1px solid rgba(197,160,89,.35); border-radius: 8px;
-  box-shadow: 0 8px 26px rgba(0,0,0,.18); padding: 1.25rem; height: 100%;
+  box-shadow: 0 8px 26px rgba(0,0,0,.18); padding: 1.25rem;
 }
+/* Equal-height cards only where a card is the sole child of a grid column. A blanket
+   `height: 100%` made every card in a stacked column as tall as the column itself, so
+   stacked cards (and session cards nested inside a card) overflowed onto each other. */
+.row > [class*="col"] > :is(.panel, .content-card, .campaign-card, .character-card):only-child { height: 100%; }
 .content-card h3, .content-card h4, .campaign-card h3, .character-card h3, .session-card h3 { margin-top: 0; }
 .eyebrow { color: var(--accent-glow); font-family: "Cinzel", serif; font-size: .78rem; letter-spacing: 2px; text-transform: uppercase; }
 .page-heading { border-bottom: 1px solid rgba(197,160,89,.55); margin-bottom: 1.5rem; padding-bottom: .75rem; }
@@ -294,3 +298,6 @@ textarea.form-control { min-height: 110px; }
 .leaflet-control-attribution { background: rgba(15,17,21,.8) !important; color: #b6a27e !important; }
 .leaflet-control-zoom a { background: #1a1c23 !important; color: var(--accent-glow) !important; border-color: var(--accent-gold) !important; }
 @media (max-width: 768px) { .stat-row .col-6 { width: 39%; } .stat-row .col-4 { width: 36%; } .stat-row .col-2 { width: 20%; } h1 { font-size: 1.75rem; } }
+.live-row { border-bottom: 1px solid rgba(197,160,89,.2); }
+.live-row:last-child { border-bottom: 0; }
+.form-control[readonly].readonly-field { opacity: .7; cursor: not-allowed; }

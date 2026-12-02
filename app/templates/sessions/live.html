@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}Session · {{ session_record.title }}{% endblock %}
+{% block content %}
+<div class="container py-5">
+  <div class="page-heading d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <div>
+      <div class="eyebrow"><a href="{{ url_for('main.campaign_detail', campaign_id=campaign.id) }}">{{ campaign.name }}</a> · Session</div>
+      <h1 class="mb-1">{{ session_record.title }}</h1>
+      <p class="muted mb-0">Everyone on this screen can roll dice for the table.</p>
+    </div>
+    <a class="btn btn-outline-gold" href="{{ url_for('main.session_detail', session_id=session_record.id) }}">Session notes</a>
+  </div>
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="content-card mb-3">
+        <h3>Active users <span class="badge text-bg-secondary" data-count-for="active">{{ active|length }}</span></h3>
+        <div id="active-users" data-live-panel="active">{% include 'sessions/_active.html' %}</div>
+      </div>
+      <div class="content-card">
+        <h3>Dice roller</h3>
+        <form id="roll-form" method="post" action="{{ url_for('main.session_roll', session_id=session_record.id) }}">
+          {{ roll_form.hidden_tag() }}
+          <div class="row g-2">
+            <div class="col-6">{{ roll_form.pool.label(class="form-label") }}{{ roll_form.pool(class="form-control") }}</div>
+            <div class="col-6">{{ roll_form.difficulty.label(class="form-label") }}{{ roll_form.difficulty(class="form-control") }}</div>
+            <div class="col-12">{{ roll_form.roll_type.label(class="form-label") }}{{ roll_form.roll_type(class="form-select") }}</div>
+            <div class="col-12">{{ roll_form.submit(class="btn btn-gold w-100") }}</div>
+          </div>
+        </form>
+        <div id="roll-error" class="text-danger small mt-2" role="alert"></div>
+      </div>
+    </div>
+    <div class="col-lg-8">
+      <div class="content-card">
+        <h3>Rolls</h3>
+        <div id="roll-list" data-live-panel="rolls">{% include 'sessions/_rolls.html' %}</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script>
+  window.LIVE_UPDATES = {
+    url: {{ url_for('main.campaign_updates', campaign_id=campaign.id)|tojson }},
+    cursor: {{ cursor|tojson }},
+    session: {{ session_record.id|tojson }},
+    heartbeat: true,          // this screen's polling also tells the table you are present
+    interval: 3000,
+    pauseWhenHidden: false    // a backgrounded tab must keep its presence alive
+  };
+  window.LIVE_CONFIG = {
+    leaveUrl: {{ url_for('main.session_live_leave', session_id=session_record.id)|tojson }},
+    csrfToken: {{ csrf_token()|tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/live_updates.js') }}"></script>
+<script src="{{ url_for('static', filename='js/session_live.js') }}"></script>
+{% endblock %}

@@ -123,6 +123,23 @@ class SessionRecord(db.Model):
     created_by = db.relationship("User")
     notes = db.relationship("SessionNote", back_populates="session", cascade="all, delete-orphan", order_by="SessionNote.created_at.desc()")
     rolls = db.relationship("RollRecord", back_populates="session", cascade="all, delete-orphan")
+    presences = db.relationship("SessionPresence", back_populates="session", cascade="all, delete-orphan")
+
+
+class SessionPresence(db.Model):
+    """Tracks which campaign members are currently present on a live Session screen."""
+
+    __tablename__ = "session_presence"
+
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.Integer, db.ForeignKey("session_record.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    last_seen = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    __table_args__ = (db.UniqueConstraint("session_id", "user_id", name="uq_session_presence"),)
+
+    session = db.relationship("SessionRecord", back_populates="presences")
+    user = db.relationship("User")
 
 
 class SessionNote(db.Model):
@@ -165,3 +182,24 @@ class RollRecord(db.Model):
     campaign = db.relationship("Campaign", back_populates="rolls")
     session = db.relationship("SessionRecord", back_populates="rolls")
     user = db.relationship("User")
+
+
+class ChangeEvent(db.Model):
+    """Append-only feed of what changed in a campaign.
+
+    The server-side event bus (see ``events.py``) writes one row per change; open
+    pages poll this feed with the last id they saw and refresh only the panels whose
+    topic changed. Being stored in the database, it works across several server
+    processes (e.g. PythonAnywhere workers), which an in-memory queue would not.
+    """
+
+    __tablename__ = "change_event"
+    # AUTOINCREMENT keeps ids strictly increasing even after old rows are pruned,
+    # so a client's "last seen id" cursor can never point at a reused id.
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(db.Integer, nullable=False, index=True)
+    session_id = db.Column(db.Integer, nullable=True)
+    topic = db.Column(db.String(20), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)

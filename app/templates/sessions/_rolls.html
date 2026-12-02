@@ -1,0 +1,13 @@
+{# Roll history. Rendered with the page and re-rendered by the "rolls" live panel. #}
+{% for roll in rolls %}
+<div class="live-row py-2">
+  <div class="small muted">{{ roll.user.username if roll.user else 'Former member' }} · {{ roll.created_at|localtime('%H:%M') }} · {{ roll.pool }}d10 vs difficulty {{ roll.difficulty }}{% if roll.roll_type == 'damage' %} · damage{% endif %}</div>
+  <div class="my-1">{% for die in roll.dice %}<span class="dice {% if die == 1 %}one{% elif die >= 7 %}success{% endif %}">{{ die }}</span>{% else %}<span class="muted">No dice rolled</span>{% endfor %}</div>
+  <strong>{{ roll.successes }} success(es)</strong>
+  {%- if roll.is_botch %}<span class="text-danger"> · Botch</span>
+  {%- elif roll.succeeded %}<span class="text-success"> · Success</span>
+  {%- else %}<span class="muted"> · Failure</span>{% endif %}
+</div>
+{% else %}
+<p class="muted">No rolls yet.</p>
+{% endfor %}

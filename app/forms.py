@@ -40,8 +40,9 @@ class LoginForm(FlaskForm):
 
 
 class CharacterForm(FlaskForm):
+    """Player name is deliberately absent: it is always the logged-in user (see routes.py)."""
+
     name = StringField("Character name", validators=[DataRequired(), Length(max=80)])
-    player_name = StringField("Player", validators=[DataRequired(), Length(max=80)])
     caste = SelectField("Caste", choices=CASTES, validators=[DataRequired()])
     concept = StringField("Concept", validators=[Optional(), Length(max=160)])
     nature = StringField("Nature", validators=[Optional(), Length(max=100)])

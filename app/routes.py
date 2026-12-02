@@ -2,7 +2,7 @@
 
 import secrets
 from urllib.parse import urlparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from flask import (
@@ -10,6 +10,7 @@ from flask import (
     abort,
     current_app,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -17,7 +18,9 @@ from flask import (
 )
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy import or_, func
+from sqlalchemy.exc import IntegrityError
 
+from . import events
 from .extensions import db
 from .forms import (
     CampaignForm,
@@ -32,12 +35,15 @@ from .forms import (
     SessionNoteForm,
 )
 from .models import (
+    utcnow,
     Campaign,
     CampaignMembership,
+    ChangeEvent,
     Character,
     NPC,
     RollRecord,
     SessionNote,
+    SessionPresence,
     SessionRecord,
     User,
 )
@@ -151,7 +157,7 @@ def editor_data_from_character(character):
     data.update(
         {
             "name": character.name,
-            "player_name": character.player_name,
+            "player_name": current_user.username,
             "caste": character.caste,
             "concept": character.concept,
             "nature": character.nature,
@@ -169,7 +175,7 @@ def editor_data_from_form(formdata):
     data.update(
         {
             "name": formdata.get("name", ""),
-            "player_name": formdata.get("player_name", ""),
+            "player_name": current_user.username,
             "caste": caste,
             "concept": formdata.get("concept", ""),
             "nature": formdata.get("nature", ""),
@@ -289,13 +295,13 @@ def dashboard():
     campaigns.sort(key=lambda item: item.created_at, reverse=True)
     upcoming_sessions = (
         SessionRecord.query.join(CampaignMembership, SessionRecord.campaign_id == CampaignMembership.campaign_id)
-        .filter(CampaignMembership.user_id == current_user.id, SessionRecord.status == "planned", SessionRecord.scheduled_at >= datetime.utcnow())
+        .filter(CampaignMembership.user_id == current_user.id, SessionRecord.status == "planned", SessionRecord.scheduled_at >= utcnow())
         .order_by(SessionRecord.scheduled_at.asc().nullslast())
         .limit(5)
         .all()
     )
     upcoming_session_count = (SessionRecord.query.join(CampaignMembership, SessionRecord.campaign_id == CampaignMembership.campaign_id)
-        .filter(CampaignMembership.user_id == current_user.id, SessionRecord.status == "planned", SessionRecord.scheduled_at >= datetime.utcnow()).count())
+        .filter(CampaignMembership.user_id == current_user.id, SessionRecord.status == "planned", SessionRecord.scheduled_at >= utcnow()).count())
     return render_template(
         "dashboard.html", characters=characters, character_count=character_count, campaigns=campaigns, upcoming_sessions=upcoming_sessions, upcoming_session_count=upcoming_session_count
     )
@@ -312,8 +318,6 @@ def characters():
 @login_required
 def new_character():
     form = CharacterForm()
-    if request.method == "GET":
-        form.player_name.data = current_user.username
     if form.validate_on_submit():
         sheet_data_input = request.form.to_dict()
         sheet_data_input.update({"personal_motes": form.personal_motes.data or "", "peripheral_motes": form.peripheral_motes.data or "", "backgrounds": form.backgrounds.data or ""})
@@ -325,7 +329,7 @@ def new_character():
             character = Character(
                 owner_id=current_user.id,
                 name=form.name.data.strip(),
-                player_name=form.player_name.data.strip(),
+                player_name=current_user.username,  # always the creator; never taken from the form
                 caste=form.caste.data,
                 concept=form.concept.data or "",
                 nature=form.nature.data or "",
@@ -379,7 +383,7 @@ def edit_character(character_id):
                 flash(error, "warning")
         else:
             character.name = form.name.data.strip()
-            character.player_name = form.player_name.data.strip()
+            character.player_name = current_user.username  # always the owner; never taken from the form
             character.caste = form.caste.data
             character.concept = form.concept.data or ""
             character.nature = form.nature.data or ""
@@ -429,7 +433,7 @@ def new_campaign():
         )
         db.session.add(campaign)
         db.session.flush()
-        membership = CampaignMembership(campaign=campaign, user=current_user, role="storyteller")
+        membership = CampaignMembership(campaign=campaign, user_id=current_user.id, role="storyteller")
         db.session.add(membership)
         db.session.commit()
         current_app.logger.info("Campaign created: campaign_id=%s owner_id=%s", campaign.id, current_user.id)
@@ -457,8 +461,9 @@ def join_campaign():
                 if character is None:
                     abort(400)
             db.session.add(
-                CampaignMembership(campaign=campaign, user=current_user, character=character, role="player")
+                CampaignMembership(campaign=campaign, user_id=current_user.id, character=character, role="player")
             )
+            events.bus.publish(events.ROSTER, campaign_id=campaign.id)
             db.session.commit()
             current_app.logger.info("User joined campaign: campaign_id=%s user_id=%s", campaign.id, current_user.id)
             flash(f"You joined {campaign.name}.", "success")
@@ -476,7 +481,6 @@ def campaign_detail(campaign_id):
     campaign, membership = _campaign_membership(campaign_id)
     session_form = SessionForm()
     npc_form = NPCForm()
-    roll_form = DiceRollForm()
     character_form = CharacterSelectForm()
     owned_characters = Character.query.filter_by(owner_id=current_user.id).order_by(Character.name).all()
     character_form.character_id.choices = [(0, "No character assigned")] + [
@@ -484,16 +488,15 @@ def campaign_detail(campaign_id):
     ]
     if membership.character_id:
         character_form.character_id.data = membership.character_id
-    latest_rolls = RollRecord.query.filter_by(campaign_id=campaign.id).order_by(RollRecord.created_at.desc()).limit(8).all()
+    cursor = events.latest_change_id()
     return render_template(
         "campaigns/detail.html",
+        cursor=cursor,
         campaign=campaign,
         membership=membership,
         session_form=session_form,
         npc_form=npc_form,
-        roll_form=roll_form,
         character_form=character_form,
-        latest_rolls=latest_rolls,
     )
 
 
@@ -515,6 +518,7 @@ def update_campaign_character(campaign_id):
             if character is None:
                 abort(400)
         membership.character = character
+        events.bus.publish(events.ROSTER, campaign_id=campaign.id)
         db.session.commit()
         current_app.logger.info(
             "Campaign character assignment updated: campaign_id=%s user_id=%s character_id=%s",
@@ -565,7 +569,7 @@ def new_session(campaign_id):
     if form.validate_on_submit():
         session_record = SessionRecord(
             campaign=campaign,
-            created_by=current_user,
+            created_by_id=current_user.id,
             title=form.title.data.strip(),
             scheduled_at=_local_to_utc(form.scheduled_at.data),
             summary=form.summary.data or "",
@@ -587,37 +591,41 @@ def session_detail(session_id):
     session_record = db.get_or_404(SessionRecord, session_id)
     campaign, membership = _campaign_membership(session_record.campaign_id)
     note_form = SessionNoteForm()
-    roll_form = DiceRollForm()
+    wants_json = request.headers.get("X-Requested-With") == "fetch"
     if note_form.validate_on_submit():
         visibility = note_form.visibility.data
         if not membership.is_storyteller:
             visibility = "party"
         note = SessionNote(
             session=session_record,
-            author=current_user,
+            author_id=current_user.id,
             content=note_form.content.data.strip(),
             visibility=visibility,
         )
         db.session.add(note)
+        events.bus.publish(events.NOTES, campaign_id=campaign.id, session_id=session_record.id)
         db.session.commit()
         current_app.logger.info("Session note added: session_id=%s user_id=%s", session_record.id, current_user.id)
+        if wants_json:  # submitted by the page's script: it refreshes the list itself
+            return jsonify({"ok": True})
         flash("Your note has been added.", "success")
         return redirect(url_for("main.session_detail", session_id=session_record.id))
+    if wants_json and request.method == "POST":
+        problems = [message for messages in note_form.errors.values() for message in messages]
+        return jsonify({"error": " ".join(problems) or "The note could not be saved."}), 400
 
-    visible_notes = [
-        note for note in session_record.notes
-        if note.visibility == "party" or membership.is_storyteller or note.author_id == current_user.id
-    ]
-    rolls = RollRecord.query.filter_by(session_id=session_record.id).order_by(RollRecord.created_at.desc()).limit(20).all()
+    cursor = events.latest_change_id()  # read before the panels so no change slips between them
+    visible_notes = _visible_notes(session_record, membership)
+    rolls = _recent_rolls(session_record, 20)
     return render_template(
         "sessions/detail.html",
         session_record=session_record,
         campaign=campaign,
         membership=membership,
         note_form=note_form,
-        roll_form=roll_form,
         notes=visible_notes,
         rolls=rolls,
+        cursor=cursor,
     )
 
 
@@ -722,6 +730,7 @@ def edit_note(note_id):
     if form.validate_on_submit():
         note.content = form.content.data.strip()
         note.visibility = form.visibility.data if membership.is_storyteller else "party"
+        events.bus.publish(events.NOTES, campaign_id=campaign.id, session_id=session_record.id)
         db.session.commit()
         flash("Session note updated.", "success")
         return redirect(url_for("main.session_detail", session_id=session_record.id))
@@ -737,6 +746,7 @@ def delete_note(note_id):
     if note.author_id != current_user.id and not membership.is_storyteller:
         abort(403)
     db.session.delete(note)
+    events.bus.publish(events.NOTES, campaign_id=campaign.id, session_id=session_id)
     db.session.commit()
     current_app.logger.info("Session note deleted: note_id=%s user_id=%s", note_id, current_user.id)
     flash("Session note deleted.", "info")
@@ -752,6 +762,7 @@ def remove_campaign_member(campaign_id, user_id):
     if target.is_storyteller:
         abort(400)
     db.session.delete(target)
+    events.bus.publish(events.ROSTER, campaign_id=campaign.id)
     db.session.commit()
     current_app.logger.warning("Campaign member removed: campaign_id=%s target_user_id=%s actor_user_id=%s", campaign.id, user_id, current_user.id)
     flash("Player removed from the campaign.", "info")
@@ -766,6 +777,7 @@ def leave_campaign(campaign_id):
         flash("The Storyteller cannot leave their own campaign. Delete or transfer the campaign instead.", "warning")
         return redirect(url_for("main.campaign_detail", campaign_id=campaign.id))
     db.session.delete(membership)
+    events.bus.publish(events.ROSTER, campaign_id=campaign.id)
     db.session.commit()
     current_app.logger.info("User left campaign: campaign_id=%s user_id=%s", campaign.id, current_user.id)
     flash("You left the campaign.", "info")
@@ -784,7 +796,7 @@ def _perform_roll(form, campaign, session_record=None):
     record = RollRecord(
         campaign=campaign,
         session=session_record,
-        user=current_user,
+        user_id=current_user.id,
         pool=pool,
         difficulty=difficulty,
         roll_type=roll_type,
@@ -794,6 +806,8 @@ def _perform_roll(form, campaign, session_record=None):
         succeeded=succeeded,
     )
     db.session.add(record)
+    if session_record is not None:
+        events.bus.publish(events.ROLLS, campaign_id=campaign.id, session_id=session_record.id)
     db.session.commit()
     current_app.logger.info(
         "Dice roll: roll_id=%s campaign_id=%s user_id=%s pool=%s successes=%s botch=%s",
@@ -802,41 +816,237 @@ def _perform_roll(form, campaign, session_record=None):
     return record
 
 
-@main.route("/campaigns/<int:campaign_id>/roll", methods=["POST"])
+PRESENCE_WINDOW = timedelta(seconds=30)
+
+
+def _touch_presence(session_record):
+    """Mark the current user as active on this Session (creates or refreshes the row).
+
+    Publishes a ``presence`` event when somebody enters the Session screen, and also when
+    other members are found to have silently gone away (closed laptop, lost connection),
+    so every open screen drops them from the list.
+    """
+    for _attempt in range(2):
+        now = utcnow()
+        cutoff = now - PRESENCE_WINDOW
+        reaped = SessionPresence.query.filter(
+            SessionPresence.session_id == session_record.id,
+            SessionPresence.last_seen < cutoff,
+            SessionPresence.user_id != current_user.id,
+        ).delete(synchronize_session=False)
+        presence = SessionPresence.query.filter_by(session_id=session_record.id, user_id=current_user.id).first()
+        entered = presence is None or presence.last_seen < cutoff
+        if presence is None:
+            presence = SessionPresence(session_id=session_record.id, user_id=current_user.id)
+            db.session.add(presence)
+        presence.last_seen = now
+        if reaped or entered:
+            events.bus.publish(events.PRESENCE, campaign_id=session_record.campaign_id, session_id=session_record.id)
+        try:
+            db.session.commit()
+            return presence
+        except IntegrityError:
+            db.session.rollback()
+    abort(500)
+
+
+def _is_active(session_record, user_id):
+    cutoff = utcnow() - PRESENCE_WINDOW
+    return (
+        SessionPresence.query.filter(
+            SessionPresence.session_id == session_record.id,
+            SessionPresence.user_id == user_id,
+            SessionPresence.last_seen >= cutoff,
+        ).first()
+        is not None
+    )
+
+
+def _serialize_roll(roll):
+    return {
+        "id": roll.id,
+        "username": roll.user.username if roll.user else "Former member",
+        "pool": roll.pool,
+        "difficulty": roll.difficulty,
+        "roll_type": roll.roll_type,
+        "dice": roll.dice,
+        "successes": roll.successes,
+        "is_botch": roll.is_botch,
+        "succeeded": roll.succeeded,
+        "created_at": roll.created_at.replace(tzinfo=timezone.utc).isoformat(),
+    }
+
+
+def _active_members(session_record, campaign):
+    """Campaign members whose Session screen has sent a heartbeat recently."""
+    cutoff = utcnow() - PRESENCE_WINDOW
+    presences = (
+        SessionPresence.query.join(User, User.id == SessionPresence.user_id)
+        .filter(SessionPresence.session_id == session_record.id, SessionPresence.last_seen >= cutoff)
+        .order_by(User.username)
+        .all()
+    )
+    memberships = {m.user_id: m for m in campaign.memberships}
+    active = []
+    for presence in presences:
+        member = memberships.get(presence.user_id)
+        if member is None:  # no longer part of the campaign
+            continue
+        active.append(
+            {
+                "user_id": presence.user_id,
+                "username": presence.user.username,
+                "role": member.role,
+                "character": member.character.name if member.character else None,
+            }
+        )
+    return active
+
+
+def _recent_rolls(session_record, limit):
+    return (
+        RollRecord.query.filter_by(session_id=session_record.id)
+        .order_by(RollRecord.created_at.desc(), RollRecord.id.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+def _visible_notes(session_record, membership):
+    return [
+        note for note in session_record.notes
+        if note.visibility == "party" or membership.is_storyteller or note.author_id == current_user.id
+    ]
+
+
+# Live panels: which events make each panel stale. Panels are the "observers" of the
+# change feed; the browser asks for panels by name and gets fresh HTML for those that changed.
+PANEL_TOPICS = {
+    "roster": {events.ROSTER},
+    "active": {events.PRESENCE, events.ROSTER},
+    "rolls": {events.ROLLS},
+    "notes": {events.NOTES},
+}
+SESSION_PANELS = {"active", "rolls", "notes"}
+
+
+def _render_panel(name, campaign, membership, session_record):
+    """Return ``(html, count)`` for a panel; ``count`` feeds badges such as "Active users 3"."""
+    if name == "roster":
+        count = len(campaign.memberships)
+        return render_template("campaigns/_roster.html", campaign=campaign, membership=membership), count
+    if name == "active":
+        active = _active_members(session_record, campaign)
+        return render_template("sessions/_active.html", active=active), len(active)
+    if name == "rolls":
+        return render_template("sessions/_rolls.html", rolls=_recent_rolls(session_record, 30)), None
+    if name == "notes":
+        notes = _visible_notes(session_record, membership)
+        return render_template("sessions/_notes.html", notes=notes, membership=membership), None
+    return None, None
+
+
+@main.route("/campaigns/<int:campaign_id>/updates")
 @login_required
-def campaign_roll(campaign_id):
-    campaign, _membership = _campaign_membership(campaign_id)
-    form = DiceRollForm()
-    if form.validate_on_submit():
-        record = _perform_roll(form, campaign)
-        if record.is_botch:
-            flash(f"Botch! Dice: {', '.join(map(str, record.dice))}.", "danger")
-        elif record.succeeded:
-            flash(f"Success: {record.successes} successes. Dice: {', '.join(map(str, record.dice))}.", "success")
-        else:
-            flash(f"Failure: {record.successes} successes (difficulty {record.difficulty}). Dice: {', '.join(map(str, record.dice))}.", "warning")
+def campaign_updates(campaign_id):
+    """Change feed polled by open pages.
+
+    Query: ``panels`` (comma list), ``after`` (last event id the page has seen), ``session``
+    (for session panels) and ``heartbeat`` (the live Session screen, which also counts as presence).
+    Returns the new cursor plus fresh HTML for each requested panel that is out of date.
+    """
+    campaign, membership = _campaign_membership(campaign_id)
+    session_record = None
+    session_id = request.args.get("session", type=int)
+    if session_id is not None:
+        session_record = db.get_or_404(SessionRecord, session_id)
+        if session_record.campaign_id != campaign.id:
+            abort(404)
+    panels = [
+        name for name in dict.fromkeys(request.args.get("panels", "").split(","))
+        if name in PANEL_TOPICS and (session_record is not None or name not in SESSION_PANELS)
+    ]
+    if session_record is not None and request.args.get("heartbeat"):
+        _touch_presence(session_record)
+
+    after = request.args.get("after", type=int)
+    latest = events.latest_change_id()
+    if after is None or not panels:
+        stale = set()
+    elif after > latest:  # the feed was reset (e.g. development database recreated): refresh everything
+        stale = set(panels)
     else:
-        flash("Check the dice pool (0–50) and difficulty (1–10).", "warning")
-    return redirect(url_for("main.campaign_detail", campaign_id=campaign.id))
+        wanted_topics = set().union(*(PANEL_TOPICS[name] for name in panels)) if panels else set()
+        query = db.session.query(ChangeEvent.topic).filter(
+            ChangeEvent.campaign_id == campaign.id,
+            ChangeEvent.id > after,
+            ChangeEvent.topic.in_(wanted_topics),
+        )
+        if session_record is not None:
+            query = query.filter(or_(ChangeEvent.session_id.is_(None), ChangeEvent.session_id == session_record.id))
+        else:
+            query = query.filter(ChangeEvent.session_id.is_(None))
+        changed_topics = {row[0] for row in query.distinct()}
+        stale = {name for name in panels if PANEL_TOPICS[name] & changed_topics}
+
+    html, counts = {}, {}
+    for name in panels:
+        if name in stale:
+            html[name], count = _render_panel(name, campaign, membership, session_record)
+            if count is not None:
+                counts[name] = count
+    response = jsonify({"cursor": latest, "panels": html, "counts": counts})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@main.route("/sessions/<int:session_id>/live")
+@login_required
+def session_live(session_id):
+    """The live Session screen: shows who is present and lets present members roll dice."""
+    session_record = db.get_or_404(SessionRecord, session_id)
+    campaign, membership = _campaign_membership(session_record.campaign_id)
+    _touch_presence(session_record)
+    cursor = events.latest_change_id()  # read before the panels so no change slips between them
+    active = _active_members(session_record, campaign)
+    return render_template(
+        "sessions/live.html",
+        session_record=session_record,
+        campaign=campaign,
+        membership=membership,
+        roll_form=DiceRollForm(),
+        active=active,
+        rolls=_recent_rolls(session_record, 30),
+        cursor=cursor,
+    )
+
+
+@main.route("/sessions/<int:session_id>/live/leave", methods=["POST"])
+@login_required
+def session_live_leave(session_id):
+    session_record = db.get_or_404(SessionRecord, session_id)
+    _campaign_membership(session_record.campaign_id)
+    removed = SessionPresence.query.filter_by(session_id=session_record.id, user_id=current_user.id).delete()
+    if removed:
+        events.bus.publish(events.PRESENCE, campaign_id=session_record.campaign_id, session_id=session_record.id)
+    db.session.commit()
+    return ("", 204)
 
 
 @main.route("/sessions/<int:session_id>/roll", methods=["POST"])
 @login_required
 def session_roll(session_id):
+    """Roll dice in a Session. Only campaign members currently active in the Session may roll."""
     session_record = db.get_or_404(SessionRecord, session_id)
     campaign, _membership = _campaign_membership(session_record.campaign_id)
+    if not _is_active(session_record, current_user.id):
+        return jsonify({"error": "Join the Session screen before rolling."}), 403
     form = DiceRollForm()
-    if form.validate_on_submit():
-        record = _perform_roll(form, campaign, session_record=session_record)
-        if record.is_botch:
-            flash(f"Botch! Dice: {', '.join(map(str, record.dice))}.", "danger")
-        elif record.succeeded:
-            flash(f"Success: {record.successes} successes. Dice: {', '.join(map(str, record.dice))}.", "success")
-        else:
-            flash(f"Failure: {record.successes} successes (difficulty {record.difficulty}).", "warning")
-    else:
-        flash("Check the dice pool (0–50) and difficulty (1–10).", "warning")
-    return redirect(url_for("main.session_detail", session_id=session_record.id))
+    if not form.validate_on_submit():
+        return jsonify({"error": "Check the dice pool (0–50) and difficulty (1–10)."}), 400
+    record = _perform_roll(form, campaign, session_record=session_record)
+    _touch_presence(session_record)
+    return jsonify({"roll": _serialize_roll(record)})
 
 
 @main.route("/sessions/<int:session_id>/status", methods=["POST"])
