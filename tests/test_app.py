@@ -343,3 +343,44 @@ def test_updates_feed_requires_membership(client, app):
     client.post("/logout")
     register(client, "outsider", "outsider@example.com")
     assert client.get(f"/campaigns/{campaign_id}/updates", query_string={"panels": "roster"}).status_code == 403
+
+
+def test_roll_history_is_paginated(client, app):
+    register(client, "pager", "pager@example.com")
+    campaign_id, session_id = _make_session(client, app, "Paged chronicle")
+    with app.app_context():
+        for _ in range(45):
+            db.session.add(
+                RollRecord(
+                    campaign_id=campaign_id, session_id=session_id, pool=1, difficulty=1,
+                    roll_type="standard", dice=[7], successes=1, succeeded=True,
+                )
+            )
+        db.session.commit()
+
+    # 45 rolls at 20 per page: pages 1 and 2 are full, page 3 (the newest) holds the last 5.
+    newest = client.get(f"/sessions/{session_id}/rolls").get_json()
+    assert (newest["page"], newest["pages"]) == (3, 3)
+    assert newest["html"].count("live-row") == 5
+    first = client.get(f"/sessions/{session_id}/rolls", query_string={"page": 1}).get_json()
+    assert first["page"] == 1 and first["html"].count("live-row") == 20
+    assert client.get(f"/sessions/{session_id}/rolls", query_string={"page": 99}).get_json()["page"] == 3
+
+    # The live screen and the live feed open on the newest page unless another one is asked for.
+    live = client.get(f"/sessions/{session_id}/live").get_data(as_text=True)
+    assert 'data-page="3"' in live
+    assert 'data-page="1"' in client.get(f"/sessions/{session_id}/live", query_string={"rolls_page": 1}).get_data(as_text=True)
+    feed_url = f"/campaigns/{campaign_id}/updates"
+    scope = {"panels": "rolls", "session": session_id, "after": 10**9}  # a cursor from the future refreshes everything
+    assert 'data-page="3"' in client.get(feed_url, query_string=scope).get_json()["panels"]["rolls"]
+    assert 'data-page="1"' in client.get(feed_url, query_string={**scope, "rolls_page": 1}).get_json()["panels"]["rolls"]
+
+
+def test_roll_history_page_window():
+    from app.routes import _page_window
+
+    assert _page_window(1, 1) == [1]
+    assert _page_window(5, 5) == [5, 4, 3, 2, 1]
+    assert _page_window(1, 10) == [10, None, 3, 2, 1]
+    assert _page_window(6, 12) == [12, None, 8, 7, 6, 5, 4, None, 1]
+    assert _page_window(10, 10) == [10, 9, 8, None, 1]
