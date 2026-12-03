@@ -1,4 +1,4 @@
-"""Flask-WTF forms. Dynamic character dots are validated server-side in routes.py."""
+"""Flask-WTF forms. Dynamic character dots are validated server-side in sheet.py."""
 
 from flask_wtf import FlaskForm
 from wtforms import (
@@ -40,7 +40,7 @@ class LoginForm(FlaskForm):
 
 
 class CharacterForm(FlaskForm):
-    """Player name is deliberately absent: it is always the logged-in user (see routes.py)."""
+    """Player name is deliberately absent: it is always the logged-in user (see blueprints/characters.py)."""
 
     name = StringField("Character name", validators=[DataRequired(), Length(max=80)])
     caste = SelectField("Caste", choices=CASTES, validators=[DataRequired()])

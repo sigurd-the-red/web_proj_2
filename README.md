@@ -50,7 +50,7 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 
 | Requirement | Implementation |
 |---|---|
-| At least 5 routes | 35 routes covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
+| At least 5 routes | 37 routes in 5 blueprints (`main`, `auth`, `characters`, `campaigns`, `sessions`) covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
 | At least 3 models | 9 models: `User`, `Character`, `Campaign`, `CampaignMembership`, `SessionRecord`, `SessionPresence`, `SessionNote`, `NPC`, and `RollRecord` |
 | At least 2 forms | 10 Flask-WTF forms: registration, login, character, campaign, join campaign, character selection, session, session note, NPC, and dice roller |
 | Debug / information logging | Python logging with a rotating file at `instance/logs/exalted.log`; `LOG_LEVEL` configures the logger independently of Flask debug mode (DEBUG logs request paths; important changes are INFO/WARNING) |
@@ -77,7 +77,16 @@ web_proj_2/
 │   ├── forms.py                 # Flask-WTF forms
 │   ├── models.py                # User, Character, Campaign, Membership, Session, NPC, Note, Roll, ChangeEvent
 │   ├── events.py                # Observer pattern: EventBus (subject) + observers that record/log changes
-│   ├── routes.py                # HTTP routes, permissions, validation, dice logic
+│   ├── blueprints/              # HTTP layer, one Flask Blueprint per area
+│   │   ├── __init__.py          # register_blueprints(app)
+│   │   ├── main.py              # blueprint "main": lore, mechanics, map, dashboard, request debug log
+│   │   ├── auth.py              # blueprint "auth": register, login, logout
+│   │   ├── characters.py        # blueprint "characters": own sheets CRUD + Storyteller read-only view
+│   │   ├── campaigns.py         # blueprint "campaigns": campaigns, membership, NPCs, roster, live change feed
+│   │   └── sessions.py          # blueprint "sessions": sessions, notes, live Session screen, dice rolls
+│   ├── access.py                # Shared permission helpers (campaign membership, Storyteller check)
+│   ├── sheet.py                 # Character-sheet rules and server-side point-budget validation
+│   ├── realtime.py              # Dice rolling, presence heartbeat, roll pagination, live panel rendering
 │   ├── templates/
 │   │   ├── base.html            # Shared navigation, flashes, footer
 │   │   ├── home.html            # Supplied Exalted history/lore page
@@ -99,7 +108,7 @@ web_proj_2/
 │       └── assets/exalted_map.jpeg # Original map of Creation (Leaflet image overlay)
 ├── migrations/                  # Alembic initial schema (not used at runtime; app uses db.create_all())
 ├── instance/                    # Local SQLite database and log directory at runtime
-├── tests/test_app.py            # Account, budget, permissions, and dice tests
+├── tests/test_app.py            # Account, budget, permissions, dice, live feed and blueprint/url_for tests
 ├── pytest.ini                   # Ensures project root is on pytest's import path
 ├── config.py                    # Environment-based configuration
 ├── run.py                       # Local entry point and WSGI import target
@@ -221,7 +230,15 @@ Choose a pool from 0 to 50 dice, a difficulty from 1 to 10, and either a standar
 
 ## Complete route list
 
-The application registers 35 application routes (plus Flask's static-file route). Access control is enforced server-side.
+The application registers 37 application routes (plus Flask's static-file route), split across five blueprints. Endpoint names are `<blueprint>.<function>` and are used with `url_for`, e.g. `url_for('campaigns.detail', campaign_id=1)`. The URLs themselves are unchanged. Access control is enforced server-side.
+
+| Blueprint | Module | Endpoints |
+|---|---|---|
+| `main` | `app/blueprints/main.py` | `home`, `mechanics`, `map_page`, `dashboard` |
+| `auth` | `app/blueprints/auth.py` | `register`, `login`, `logout` |
+| `characters` | `app/blueprints/characters.py` | `index`, `new`, `detail`, `edit`, `delete`, `campaign_detail` |
+| `campaigns` | `app/blueprints/campaigns.py` | `index`, `new`, `join`, `detail`, `update_character`, `edit`, `delete`, `add_npc`, `edit_npc`, `delete_npc`, `remove_member`, `leave`, `updates` |
+| `sessions` | `app/blueprints/sessions.py` | `create`, `detail`, `edit`, `delete`, `toggle_status`, `edit_note`, `delete_note`, `live`, `live_leave`, `rolls`, `roll` |
 
 | Methods | URL | Purpose / permission |
 |---|---|---|
@@ -313,7 +330,7 @@ Open pages no longer need a manual reload. The design is an observer pattern on 
 | `rolls` | Session page and live Session screen | a die roll is made |
 | `active` | Live Session screen | someone enters/leaves the screen, or the roster changes |
 
-Pages poll every 3 s (live screen, which doubles as the presence heartbeat) or 4–5 s (other pages, paused while the tab is hidden). To add a new live panel: create a `_panel.html` partial, add its topics to `PANEL_TOPICS` and a branch in `_render_panel` in `routes.py`, publish the event where the change happens, and mark the container with `data-live-panel`.
+Pages poll every 3 s (live screen, which doubles as the presence heartbeat) or 4–5 s (other pages, paused while the tab is hidden). To add a new live panel: create a `_panel.html` partial, add its topics to `PANEL_TOPICS` and a branch in `render_panel` in `app/realtime.py`, publish the event where the change happens, and mark the container with `data-live-panel`.
 
 ## Logging and tests
 

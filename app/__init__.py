@@ -34,7 +34,7 @@ def create_app(test_config=None):
     db.init_app(app)
     csrf.init_app(app)
     login_manager.init_app(app)
-    login_manager.login_view = "main.login"
+    login_manager.login_view = "auth.login"
     login_manager.login_message = "Sign in to enter this part of Creation."
     login_manager.login_message_category = "info"
 
@@ -56,8 +56,8 @@ def create_app(test_config=None):
         except (TypeError, ValueError):
             return None
 
-    from .routes import main
-    app.register_blueprint(main)
+    from .blueprints import register_blueprints
+    register_blueprints(app)
 
     @app.template_filter("localtime")
     def localtime_filter(value, fmt="%b %d, %Y %H:%M"):

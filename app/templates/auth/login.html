@@ -11,7 +11,7 @@
       <div class="form-check mb-3">{{ form.remember(class="form-check-input") }}{{ form.remember.label(class="form-check-label") }}</div>
       {{ form.submit(class="btn btn-gold w-100") }}
     </form>
-    <p class="muted mt-3 mb-0 text-center">No account yet? <a href="{{ url_for('main.register') }}">Create one</a>.</p>
+    <p class="muted mt-3 mb-0 text-center">No account yet? <a href="{{ url_for('auth.register') }}">Create one</a>.</p>
   </div>
 </div>
 {% endblock %}

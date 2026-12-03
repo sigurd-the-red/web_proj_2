@@ -8,8 +8,8 @@
   <p class="mb-0 mt-2">{{ note.content }}</p>
   {% if note.author_id == current_user.id or membership.is_storyteller %}
   <div class="d-flex gap-2 mt-2">
-    <a class="btn btn-outline-gold btn-sm" href="{{ url_for('main.edit_note', note_id=note.id) }}">Edit</a>
-    <form method="post" action="{{ url_for('main.delete_note', note_id=note.id) }}">
+    <a class="btn btn-outline-gold btn-sm" href="{{ url_for('sessions.edit_note', note_id=note.id) }}">Edit</a>
+    <form method="post" action="{{ url_for('sessions.delete_note', note_id=note.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-danger-soft btn-sm">Delete</button>
     </form>

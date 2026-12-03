@@ -185,12 +185,12 @@ def _make_session(client, app, name):
 def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
     register(client, "roller", "roller@example.com")
     _campaign_id, session_id = _make_session(client, app, "Dice chronicle")
-    import app.routes as routes
+    import app.realtime as realtime
     # Rolling before joining the Session screen is refused.
     assert client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "standard"}).status_code == 403
     assert client.get(f"/sessions/{session_id}/live").status_code == 200
     values = iter([0, 5])  # d10 results 1 and 6: no successes and at least one 1 => botch
-    monkeypatch.setattr(routes.secrets, "randbelow", lambda _n: next(values))
+    monkeypatch.setattr(realtime.secrets, "randbelow", lambda _n: next(values))
     assert client.post(f"/sessions/{session_id}/roll", data={"pool": 2, "difficulty": 1, "roll_type": "standard"}).status_code == 200
     with app.app_context():
         botch = RollRecord.query.order_by(RollRecord.id.desc()).first()
@@ -198,7 +198,7 @@ def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
         assert botch.successes == 0
         assert botch.session_id == session_id
     values = iter([9])  # a 10 on a damage roll is one success
-    monkeypatch.setattr(routes.secrets, "randbelow", lambda _n: next(values))
+    monkeypatch.setattr(realtime.secrets, "randbelow", lambda _n: next(values))
     client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "damage"})
     with app.app_context():
         damage = RollRecord.query.order_by(RollRecord.id.desc()).first()
@@ -376,11 +376,39 @@ def test_roll_history_is_paginated(client, app):
     assert 'data-page="1"' in client.get(feed_url, query_string={**scope, "rolls_page": 1}).get_json()["panels"]["rolls"]
 
 
-def test_roll_history_page_window():
-    from app.routes import _page_window
+def test_roll_historypage_window():
+    from app.realtime import page_window
 
-    assert _page_window(1, 1) == [1]
-    assert _page_window(5, 5) == [5, 4, 3, 2, 1]
-    assert _page_window(1, 10) == [10, None, 3, 2, 1]
-    assert _page_window(6, 12) == [12, None, 8, 7, 6, 5, 4, None, 1]
-    assert _page_window(10, 10) == [10, 9, 8, None, 1]
+    assert page_window(1, 1) == [1]
+    assert page_window(5, 5) == [5, 4, 3, 2, 1]
+    assert page_window(1, 10) == [10, None, 3, 2, 1]
+    assert page_window(6, 12) == [12, None, 8, 7, 6, 5, 4, None, 1]
+    assert page_window(10, 10) == [10, 9, 8, None, 1]
+
+
+def test_blueprints_are_registered(app):
+    assert set(app.blueprints) == {"main", "auth", "characters", "campaigns", "sessions"}
+    endpoints = {rule.endpoint for rule in app.url_map.iter_rules()}
+    assert not {name for name in endpoints if name != "static" and "." not in name}, "every view belongs to a blueprint"
+
+
+def test_every_url_for_in_templates_and_code_resolves_to_a_real_endpoint(app):
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parent.parent / "app"
+    endpoints = {rule.endpoint for rule in app.url_map.iter_rules()}
+    pattern = re.compile(r"""url_for\(\s*['"]([\w.]+)['"]""")
+    found = {}
+    for path in [*root.rglob("*.html"), *root.rglob("*.py")]:
+        for name in pattern.findall(path.read_text()):
+            found.setdefault(name, path.name)
+    missing = {name: where for name, where in found.items() if name not in endpoints}
+    assert not missing, f"url_for() points to unknown endpoints: {missing}"
+    assert not [name for name in found if name.startswith("main.") and name not in endpoints]
+
+
+def test_login_required_redirects_to_the_auth_login_page(client):
+    response = client.get("/dashboard")
+    assert response.status_code == 302
+    assert response.headers["Location"].startswith("/login")

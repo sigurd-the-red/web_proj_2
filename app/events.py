@@ -5,7 +5,7 @@ something (a roll, a note, a roster change, someone entering/leaving a Session) 
 never need to know who is interested. Observers subscribe to topics:
 
 * ``record_change`` persists a ``ChangeEvent`` row, which is what browsers poll
-  (see ``campaign_updates`` in routes.py and ``static/js/live_updates.js``,
+  (see ``updates`` in blueprints/campaigns.py and ``static/js/live_updates.js``,
   where the page's panels are the observers on the client side).
 * ``log_change`` writes a debug line, as required by the project's logging rules.
 

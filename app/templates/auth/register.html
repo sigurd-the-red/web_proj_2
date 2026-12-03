@@ -11,7 +11,7 @@
       {% endfor %}
       {{ form.submit(class="btn btn-gold w-100") }}
     </form>
-    <p class="muted mt-3 mb-0 text-center">Already registered? <a href="{{ url_for('main.login') }}">Sign in</a>.</p>
+    <p class="muted mt-3 mb-0 text-center">Already registered? <a href="{{ url_for('auth.login') }}">Sign in</a>.</p>
   </div>
 </div>
 {% endblock %}

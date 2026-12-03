@@ -2,8 +2,8 @@
 {% block title %}{{ session_record.title }}{% endblock %}
 {% block content %}
 <div class="container py-5">
-  <div class="page-heading d-flex flex-wrap justify-content-between align-items-end gap-3"><div><div class="eyebrow"><a href="{{ url_for('main.campaign_detail', campaign_id=campaign.id) }}">{{ campaign.name }}</a> · {{ session_record.status|title }}</div><h1 class="mb-1">{{ session_record.title }}</h1><p class="muted mb-0">{% if session_record.scheduled_at %}{{ session_record.scheduled_at|localtime('%A, %B %d, %Y at %H:%M') }}{% else %}Date not scheduled{% endif %}</p></div>
-    {% if membership.is_storyteller %}<div class="d-flex gap-2"><a class="btn btn-outline-gold" href="{{ url_for('main.edit_session', session_id=session_record.id) }}">Edit session</a><form method="post" action="{{ url_for('main.toggle_session_status', session_id=session_record.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-gold">Mark as {{ 'completed' if session_record.status == 'planned' else 'planned' }}</button></form><form method="post" action="{{ url_for('main.delete_session', session_id=session_record.id) }}" onsubmit="return confirm('Delete this session and all its notes?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-danger-soft">Delete session</button></form></div>{% endif %}
+  <div class="page-heading d-flex flex-wrap justify-content-between align-items-end gap-3"><div><div class="eyebrow"><a href="{{ url_for('campaigns.detail', campaign_id=campaign.id) }}">{{ campaign.name }}</a> · {{ session_record.status|title }}</div><h1 class="mb-1">{{ session_record.title }}</h1><p class="muted mb-0">{% if session_record.scheduled_at %}{{ session_record.scheduled_at|localtime('%A, %B %d, %Y at %H:%M') }}{% else %}Date not scheduled{% endif %}</p></div>
+    {% if membership.is_storyteller %}<div class="d-flex gap-2"><a class="btn btn-outline-gold" href="{{ url_for('sessions.edit', session_id=session_record.id) }}">Edit session</a><form method="post" action="{{ url_for('sessions.toggle_status', session_id=session_record.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-gold">Mark as {{ 'completed' if session_record.status == 'planned' else 'planned' }}</button></form><form method="post" action="{{ url_for('sessions.delete', session_id=session_record.id) }}" onsubmit="return confirm('Delete this session and all its notes?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-danger-soft">Delete session</button></form></div>{% endif %}
   </div>
   <div class="row g-3">
     <div class="col-lg-7"><div class="content-card mb-3"><h3>Session brief</h3><p>{{ session_record.summary or 'No recap or preparation notes yet.' }}</p></div>
@@ -11,7 +11,7 @@
         <hr><form method="post" id="note-form">{{ note_form.hidden_tag() }}<div class="mb-2">{{ note_form.content.label(class="form-label") }}{{ note_form.content(class="form-control", rows=4, placeholder="Record discoveries, decisions, leads, or dramatic consequences...") }}</div>{% if membership.is_storyteller %}<div class="mb-2">{{ note_form.visibility.label(class="form-label") }}{{ note_form.visibility(class="form-select") }}</div>{% else %}<input type="hidden" name="visibility" value="party">{% endif %}{{ note_form.submit(class="btn btn-gold") }}<div id="note-error" class="text-danger small mt-2" role="alert"></div></form>
       </div>
     </div>
-    <div class="col-lg-5"><div class="content-card mb-3"><h3>Session</h3><p class="muted">Join the live Session screen to see who is present and roll dice with the table.</p><a class="btn btn-gold w-100" href="{{ url_for('main.session_live', session_id=session_record.id) }}">Join Session</a></div>
+    <div class="col-lg-5"><div class="content-card mb-3"><h3>Session</h3><p class="muted">Join the live Session screen to see who is present and roll dice with the table.</p><a class="btn btn-gold w-100" href="{{ url_for('sessions.live', session_id=session_record.id) }}">Join Session</a></div>
       <div class="content-card"><h3>Roll history</h3><div id="roll-history" data-roll-panel>{% include 'sessions/_rolls.html' %}</div></div>
     </div>
   </div>
@@ -20,7 +20,7 @@
 {% block extra_scripts %}
 <script>
   window.LIVE_UPDATES = {
-    url: {{ url_for('main.campaign_updates', campaign_id=campaign.id)|tojson }},
+    url: {{ url_for('campaigns.updates', campaign_id=campaign.id)|tojson }},
     cursor: {{ cursor|tojson }},
     session: {{ session_record.id|tojson }},
     interval: 4000,
@@ -29,6 +29,6 @@
 </script>
 <script src="{{ url_for('static', filename='js/live_updates.js') }}"></script>
 <script src="{{ url_for('static', filename='js/session_notes.js') }}"></script>
-<script>window.ROLLS_PAGER = { url: {{ url_for('main.session_rolls', session_id=session_record.id)|tojson }} };</script>
+<script>window.ROLLS_PAGER = { url: {{ url_for('sessions.rolls', session_id=session_record.id)|tojson }} };</script>
 <script src="{{ url_for('static', filename='js/rolls_pager.js') }}"></script>
 {% endblock %}
