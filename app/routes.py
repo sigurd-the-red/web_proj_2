@@ -616,7 +616,6 @@ def session_detail(session_id):
 
     cursor = events.latest_change_id()  # read before the panels so no change slips between them
     visible_notes = _visible_notes(session_record, membership)
-    rolls = _recent_rolls(session_record, 20)
     return render_template(
         "sessions/detail.html",
         session_record=session_record,
@@ -624,8 +623,8 @@ def session_detail(session_id):
         membership=membership,
         note_form=note_form,
         notes=visible_notes,
-        rolls=rolls,
         cursor=cursor,
+        **_rolls_context(session_record, request.args.get("rolls_page", type=int)),
     )
 
 
@@ -903,13 +902,47 @@ def _active_members(session_record, campaign):
     return active
 
 
-def _recent_rolls(session_record, limit):
-    return (
-        RollRecord.query.filter_by(session_id=session_record.id)
-        .order_by(RollRecord.created_at.desc(), RollRecord.id.desc())
-        .limit(limit)
+ROLLS_PER_PAGE = 20
+
+
+def _page_window(page, pages):
+    """Page numbers to show, highest first: last, ..., page+2 .. page-2, ..., 1.
+
+    ``None`` stands for a run of hidden pages (rendered as an ellipsis). A gap that hides a
+    single page shows that page instead, since an ellipsis would save no space.
+    """
+    shown = {1, pages} | {n for n in range(page - 2, page + 3) if 1 <= n <= pages}
+    ordered = sorted(shown, reverse=True)
+    window = []
+    for index, number in enumerate(ordered):
+        if index:
+            gap = ordered[index - 1] - number
+            if gap == 2:
+                window.append(number + 1)
+            elif gap > 2:
+                window.append(None)
+        window.append(number)
+    return window
+
+
+def _rolls_context(session_record, page=None):
+    """One page of the session's roll history.
+
+    Pages are chronological (page 1 holds the first ``ROLLS_PER_PAGE`` rolls), so a full page
+    never changes once the next one starts. ``page=None`` means the newest page. Inside a
+    page the newest roll comes first.
+    """
+    base = RollRecord.query.filter_by(session_id=session_record.id)
+    pages = max(1, -(-base.count() // ROLLS_PER_PAGE))
+    page = pages if page is None else min(max(page, 1), pages)
+    rolls = (
+        base.order_by(RollRecord.created_at.asc(), RollRecord.id.asc())
+        .offset((page - 1) * ROLLS_PER_PAGE)
+        .limit(ROLLS_PER_PAGE)
         .all()
     )
+    rolls.reverse()
+    return {"rolls": rolls, "page": page, "pages": pages, "page_links": _page_window(page, pages)}
 
 
 def _visible_notes(session_record, membership):
@@ -930,7 +963,7 @@ PANEL_TOPICS = {
 SESSION_PANELS = {"active", "rolls", "notes"}
 
 
-def _render_panel(name, campaign, membership, session_record):
+def _render_panel(name, campaign, membership, session_record, rolls_page=None):
     """Return ``(html, count)`` for a panel; ``count`` feeds badges such as "Active users 3"."""
     if name == "roster":
         count = len(campaign.memberships)
@@ -939,7 +972,7 @@ def _render_panel(name, campaign, membership, session_record):
         active = _active_members(session_record, campaign)
         return render_template("sessions/_active.html", active=active), len(active)
     if name == "rolls":
-        return render_template("sessions/_rolls.html", rolls=_recent_rolls(session_record, 30)), None
+        return render_template("sessions/_rolls.html", **_rolls_context(session_record, rolls_page)), None
     if name == "notes":
         notes = _visible_notes(session_record, membership)
         return render_template("sessions/_notes.html", notes=notes, membership=membership), None
@@ -989,10 +1022,11 @@ def campaign_updates(campaign_id):
         changed_topics = {row[0] for row in query.distinct()}
         stale = {name for name in panels if PANEL_TOPICS[name] & changed_topics}
 
+    rolls_page = request.args.get("rolls_page", type=int)
     html, counts = {}, {}
     for name in panels:
         if name in stale:
-            html[name], count = _render_panel(name, campaign, membership, session_record)
+            html[name], count = _render_panel(name, campaign, membership, session_record, rolls_page)
             if count is not None:
                 counts[name] = count
     response = jsonify({"cursor": latest, "panels": html, "counts": counts})
@@ -1016,9 +1050,23 @@ def session_live(session_id):
         membership=membership,
         roll_form=DiceRollForm(),
         active=active,
-        rolls=_recent_rolls(session_record, 30),
         cursor=cursor,
+        **_rolls_context(session_record, request.args.get("rolls_page", type=int)),
     )
+
+
+@main.route("/sessions/<int:session_id>/rolls")
+@login_required
+def session_rolls(session_id):
+    """One page of the roll history as HTML, so the page can switch pages without reloading."""
+    session_record = db.get_or_404(SessionRecord, session_id)
+    _campaign_membership(session_record.campaign_id)
+    context = _rolls_context(session_record, request.args.get("page", type=int))
+    response = jsonify(
+        {"html": render_template("sessions/_rolls.html", **context), "page": context["page"], "pages": context["pages"]}
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @main.route("/sessions/<int:session_id>/live/leave", methods=["POST"])

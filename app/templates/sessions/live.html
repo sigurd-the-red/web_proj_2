@@ -33,7 +33,7 @@
     <div class="col-lg-8">
       <div class="content-card">
         <h3>Rolls</h3>
-        <div id="roll-list" data-live-panel="rolls">{% include 'sessions/_rolls.html' %}</div>
+        <div id="roll-list" data-roll-panel>{% include 'sessions/_rolls.html' %}</div>
       </div>
     </div>
   </div>
@@ -56,4 +56,6 @@
 </script>
 <script src="{{ url_for('static', filename='js/live_updates.js') }}"></script>
 <script src="{{ url_for('static', filename='js/session_live.js') }}"></script>
+<script>window.ROLLS_PAGER = { url: {{ url_for('main.session_rolls', session_id=session_record.id)|tojson }} };</script>
+<script src="{{ url_for('static', filename='js/rolls_pager.js') }}"></script>
 {% endblock %}

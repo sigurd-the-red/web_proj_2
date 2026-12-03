@@ -301,3 +301,10 @@ textarea.form-control { min-height: 110px; }
 .live-row { border-bottom: 1px solid rgba(197,160,89,.2); }
 .live-row:last-child { border-bottom: 0; }
 .form-control[readonly].readonly-field { opacity: .7; cursor: not-allowed; }
+
+/* Roll history pagination */
+.roll-pager { margin: .5rem 0 .75rem; }
+.roll-pager .page-link { background: #11141a; border-color: rgba(197,160,89,.4); color: var(--accent-glow); }
+.roll-pager .page-link:hover { background: rgba(197,160,89,.18); }
+.roll-pager .page-item.active .page-link { background: var(--accent-gold); border-color: var(--accent-gold); color: #11141a; font-weight: 700; }
+.roll-pager .page-item.disabled .page-link { background: transparent; border-color: rgba(197,160,89,.2); color: rgba(229,211,179,.6); }

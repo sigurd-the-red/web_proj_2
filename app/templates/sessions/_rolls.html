@@ -1,4 +1,23 @@
-{# Roll history. Rendered with the page and re-rendered by the "rolls" live panel. #}
+{# Roll history, one page of ROLLS_PER_PAGE rolls. Rendered with the page, by the "rolls" live panel
+   and by /sessions/<id>/rolls. Page links work without JavaScript (?rolls_page=N); rolls_pager.js
+   intercepts them to switch pages without a reload. #}
+{% macro pager() %}
+{% if pages > 1 %}
+<nav class="roll-pager" aria-label="Roll history pages">
+  <ul class="pagination pagination-sm flex-wrap justify-content-center mb-0">
+    {% for n in page_links %}
+    {% if n is none %}
+    <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+    {% else %}
+    <li class="page-item{% if n == page %} active{% endif %}"><a class="page-link" href="?rolls_page={{ n }}" data-roll-page="{{ n }}"{% if n == page %} aria-current="page"{% endif %}>{{ n }}</a></li>
+    {% endif %}
+    {% endfor %}
+  </ul>
+</nav>
+{% endif %}
+{% endmacro %}
+<div class="roll-page" data-page="{{ page }}" data-pages="{{ pages }}">
+{{ pager() }}
 {% for roll in rolls %}
 <div class="live-row py-2">
   <div class="small muted">{{ roll.user.username if roll.user else 'Former member' }} · {{ roll.created_at|localtime('%H:%M') }} · {{ roll.pool }}d10 vs difficulty {{ roll.difficulty }}{% if roll.roll_type == 'damage' %} · damage{% endif %}</div>
@@ -11,3 +30,5 @@
 {% else %}
 <p class="muted">No rolls yet.</p>
 {% endfor %}
+{% if rolls|length > 5 %}<div class="mt-2">{{ pager() }}</div>{% endif %}
+</div>

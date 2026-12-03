@@ -50,7 +50,7 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 
 | Requirement | Implementation |
 |---|---|
-| At least 5 routes | 34 routes covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
+| At least 5 routes | 35 routes covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
 | At least 3 models | 9 models: `User`, `Character`, `Campaign`, `CampaignMembership`, `SessionRecord`, `SessionPresence`, `SessionNote`, `NPC`, and `RollRecord` |
 | At least 2 forms | 10 Flask-WTF forms: registration, login, character, campaign, join campaign, character selection, session, session note, NPC, and dice roller |
 | Debug / information logging | Python logging with a rotating file at `instance/logs/exalted.log`; `LOG_LEVEL` configures the logger independently of Flask debug mode (DEBUG logs request paths; important changes are INFO/WARNING) |
@@ -92,6 +92,7 @@ web_proj_2/
 │       ├── css/styles.css       # Supplied theme plus application components
 │       ├── js/character.js      # Caste bonuses and client-side dot allocation
 │       ├── js/live_updates.js   # LiveChannel: polls the change feed and refreshes panels (observer)
+│       ├── js/rolls_pager.js    # Roll history pages (20 rolls each) without reloading
 │       ├── js/session_live.js   # Live Session screen: dice form and leave beacon
 │       ├── js/session_notes.js  # Posts notes without a reload
 │       ├── js/map.js            # Leaflet markers and location popups
@@ -220,7 +221,7 @@ Choose a pool from 0 to 50 dice, a difficulty from 1 to 10, and either a standar
 
 ## Complete route list
 
-The application registers 34 application routes (plus Flask's static-file route). Access control is enforced server-side.
+The application registers 35 application routes (plus Flask's static-file route). Access control is enforced server-side.
 
 | Methods | URL | Purpose / permission |
 |---|---|---|
@@ -259,6 +260,7 @@ The application registers 34 application routes (plus Flask's static-file route)
 | GET | `/sessions/<session_id>/live` | Live Session screen (member) |
 | GET | `/campaigns/<campaign_id>/updates` | Live change feed polled by open pages: fresh HTML for stale panels; optional presence heartbeat (member) |
 | POST | `/sessions/<session_id>/live/leave` | Leave the Session screen (member) |
+| GET | `/sessions/<session_id>/rolls?page=N` | One page of the roll history as JSON/HTML (member) |
 | POST | `/sessions/<session_id>/roll` | Roll dice in session (active member only, JSON) |
 
 ## Deployment on PythonAnywhere

@@ -12,7 +12,7 @@
       </div>
     </div>
     <div class="col-lg-5"><div class="content-card mb-3"><h3>Session</h3><p class="muted">Join the live Session screen to see who is present and roll dice with the table.</p><a class="btn btn-gold w-100" href="{{ url_for('main.session_live', session_id=session_record.id) }}">Join Session</a></div>
-      <div class="content-card"><h3>Roll history</h3><div id="roll-history" data-live-panel="rolls">{% include 'sessions/_rolls.html' %}</div></div>
+      <div class="content-card"><h3>Roll history</h3><div id="roll-history" data-roll-panel>{% include 'sessions/_rolls.html' %}</div></div>
     </div>
   </div>
 </div>
@@ -29,4 +29,6 @@
 </script>
 <script src="{{ url_for('static', filename='js/live_updates.js') }}"></script>
 <script src="{{ url_for('static', filename='js/session_notes.js') }}"></script>
+<script>window.ROLLS_PAGER = { url: {{ url_for('main.session_rolls', session_id=session_record.id)|tojson }} };</script>
+<script src="{{ url_for('static', filename='js/rolls_pager.js') }}"></script>
 {% endblock %}

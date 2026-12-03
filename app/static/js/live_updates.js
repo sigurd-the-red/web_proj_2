@@ -21,6 +21,7 @@
       this.interval = config.interval || 5000;
       this.pauseWhenHidden = config.pauseWhenHidden !== false;
       this.observers = new Map(); // panel name -> [callback(html, counts)]
+      this.paramProviders = []; // functions returning extra query parameters for each poll
       this.timer = null;
       this.busy = false;
       this.again = false;
@@ -35,6 +36,11 @@
         const index = list.indexOf(callback);
         if (index !== -1) list.splice(index, 1);
       };
+    }
+
+    /** Add query parameters to every poll: fn() returns an object (null/undefined values are skipped). */
+    addParams(provider) {
+      this.paramProviders.push(provider);
     }
 
     notify(panel, html, counts) {
@@ -53,6 +59,11 @@
       if (this.cursor !== undefined && this.cursor !== null) params.set("after", this.cursor);
       if (this.session !== undefined && this.session !== null) params.set("session", this.session);
       if (this.heartbeat) params.set("heartbeat", "1");
+      this.paramProviders.forEach((provider) => {
+        Object.entries(provider() || {}).forEach(([key, value]) => {
+          if (value !== undefined && value !== null) params.set(key, value);
+        });
+      });
 
       let response;
       try {
