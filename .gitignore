@@ -9,6 +9,3 @@ htmlcov/
 instance/*.db
 instance/logs/
 .DS_Store
-uv.lock
-.python-version
-pyproject.toml

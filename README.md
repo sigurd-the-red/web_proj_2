@@ -261,6 +261,58 @@ The application registers 34 application routes (plus Flask's static-file route)
 | POST | `/sessions/<session_id>/live/leave` | Leave the Session screen (member) |
 | POST | `/sessions/<session_id>/roll` | Roll dice in session (active member only, JSON) |
 
+## Deployment on PythonAnywhere
+
+1. Push the application code to the group's GitHub repository, then create a PythonAnywhere account.
+2. Open a Bash console on PythonAnywhere and clone the repository:
+
+   ```bash
+   git clone https://github.com/YOUR-GROUP/YOUR-REPOSITORY.git
+   cd YOUR-REPOSITORY
+   python -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   cp .env.example .env
+   # Edit .env: set SECRET_KEY, APP_ENV=production, LOG_LEVEL=INFO,
+   # TIMEZONE=America/Sao_Paulo, SESSION_COOKIE_SECURE=true
+   ```
+
+3. Edit `.env` and set a long, random `SECRET_KEY`. Set `SESSION_COOKIE_SECURE=true` on the HTTPS PythonAnywhere deployment. Ensure the `instance/` directory is writable by the PythonAnywhere account. The default SQLite database will be located there.
+4. In the PythonAnywhere **Web** tab, create a Flask web app using the Python version matching the virtual environment.
+5. Set the virtualenv path to the repository's `.venv` directory.
+6. Edit the WSGI configuration file and point it to the cloned repository. Example (replace the username and directory):
+
+   ```python
+   import sys
+   project_home = '/home/YOUR_USERNAME/YOUR-REPOSITORY'
+   if project_home not in sys.path:
+       sys.path.insert(0, project_home)
+
+   from run import app as application
+   ```
+
+7. Reload the web app from the PythonAnywhere **Web** tab and test registration, character creation, campaign creation, and a session roll.
+8. Add the resulting application URL to the group submission and to the preamble above.
+
+The application creates missing tables automatically when it starts. This lightweight setup is intended for the pre-launch project while its data is disposable. If the models change and you do not need the existing data, stop the application and delete `instance/exalted.db`; the next start creates a new database from the current models. Existing tables are not altered in place. Once the application has real users and valuable data, do not delete the live database when changing its structure; plan a non-destructive database update first.
+
+## Live updates (observer pattern)
+
+Open pages no longer need a manual reload. The design is an observer pattern on both ends:
+
+**Server (`app/events.py`).** `EventBus` is the *subject*. Routes call `bus.publish(topic, campaign_id=..., session_id=...)` after a change, with topics `roster`, `notes`, `rolls` and `presence`, and know nothing about who listens. Observers are subscribed in `create_app`: `record_change` appends a row to the `ChangeEvent` table (the change feed) in the same transaction as the change, and `log_change` writes a debug log line. Because the feed lives in the database, it also works with several server processes. Silent departures (closed laptop, lost connection) are detected by the presence heartbeat and published as `presence` events too.
+
+**Browser (`static/js/live_updates.js`).** `LiveChannel` is the client-side subject: it polls `GET /campaigns/<id>/updates?after=<last event id>&panels=...`. The server answers with the new cursor plus freshly rendered HTML (the same Jinja partials used for the first page load, so permissions such as Storyteller-only notes are applied server-side) for only those panels whose topics changed. Each element marked `data-live-panel="<name>"` is an observer that swaps in the new HTML; other scripts can `channel.subscribe(name, callback)`.
+
+| Panel | Page | Refreshes when |
+|---|---|---|
+| `roster` | Campaign page | a player joins, leaves, is removed, or changes their campaign character |
+| `notes` | Session page | a note is added, edited or deleted |
+| `rolls` | Session page and live Session screen | a die roll is made |
+| `active` | Live Session screen | someone enters/leaves the screen, or the roster changes |
+
+Pages poll every 3 s (live screen, which doubles as the presence heartbeat) or 4–5 s (other pages, paused while the tab is hidden). To add a new live panel: create a `_panel.html` partial, add its topics to `PANEL_TOPICS` and a branch in `_render_panel` in `routes.py`, publish the event where the change happens, and mark the container with `data-live-panel`.
+
 ## Logging and tests
 
 - Logs: `instance/logs/exalted.log` (rotating file handler).
