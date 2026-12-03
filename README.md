@@ -4,16 +4,21 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 
 ## Group and contribution division
 
-- **Group name:** Exalted-Proj (the name used by the original project README)
-- **Members and implementation responsibilities:** The uploaded files do not identify member names or individual contributions. Confirm the members and map the actual work to the following implementation areas before publication:
-  - Requirements, architecture, Flask application factory, configuration, and logging — member to confirm.
-  - SQLAlchemy models, authentication, and campaign membership/permissions — member to confirm.
-  - Character builder, server-side point validation, and Exalted rules/dice roller — member to confirm.
-  - Campaign, NPC, session, and note workflows — member to confirm.
-  - Jinja templates, visual design, lore/mechanics/map, tests, README, and deployment — member(s) to confirm.
+- **Group name:** [PREENCHER — nome do grupo]
+- **Members and implementation responsibilities:**
+
+  | Member | Responsibilities |
+  |---|---|
+  | [PREENCHER — nome 1] | Requirements, architecture, application factory, configuration, logging |
+  | [PREENCHER — nome 2] | SQLAlchemy models, authentication, campaign membership/permissions |
+  | [PREENCHER — nome 3] | Character builder, server-side point validation, dice roller |
+  | [PREENCHER — nome 4] | Campaign, NPC, session and note workflows |
+  | [PREENCHER — nome 5] | Templates, visual design, lore/mechanics/map, tests, README, deployment |
+
+  Adjust the rows to the real members and the real division of work.
 - **Application:** Exalted Chronicle — Exalted 1st Edition
-- **Deployment URL:** To be added after publishing the application on PythonAnywhere.
-- **GitHub repository URL:** To be added after the group creates/publishes the repository.
+- **Deployment URL:** [PREENCHER — https://USUARIO.pythonanywhere.com]
+- **GitHub repository URL:** [PREENCHER — https://github.com/USUARIO/REPOSITORIO]
 
 ## Features
 
@@ -21,7 +26,7 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 
 - **Lore:** retains the supplied history article, covering the Primordial Age, the Primordial War, the First Age, the Age of Bronze, and the return of the Solars.
 - **Mechanics:** retains the supplied explanation of the Storyteller and players, character creation, scenes, d10 pools, successes, botches, Willpower, Virtues, and stunts.
-- **Map of Creation:** retains the seven supplied location descriptions. The original `assets/exalted_map.jpeg` was not part of the uploaded files, so the project includes an original schematic SVG background. The old marker coordinates were measured against the missing JPEG and are only illustrative on this replacement; use the original JPEG and verify marker placement if the group has it.
+- **Map of Creation:** the original map image (`assets/exalted_map.jpeg`) with clickable markers for the seven supplied locations (Imperial City, Gem, The Lap, Paragon, Chiaroscuro, Nexus, Lookshy), built with Leaflet.
 
 ### User accounts and character sheets
 
@@ -45,7 +50,7 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 
 | Requirement | Implementation |
 |---|---|
-| At least 5 routes | More than 20 routes covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
+| At least 5 routes | 34 routes covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
 | At least 3 models | 9 models: `User`, `Character`, `Campaign`, `CampaignMembership`, `SessionRecord`, `SessionPresence`, `SessionNote`, `NPC`, and `RollRecord` |
 | At least 2 forms | 10 Flask-WTF forms: registration, login, character, campaign, join campaign, character selection, session, session note, NPC, and dice roller |
 | Debug / information logging | Python logging with a rotating file at `instance/logs/exalted.log`; `LOG_LEVEL` configures the logger independently of Flask debug mode (DEBUG logs request paths; important changes are INFO/WARNING) |
@@ -65,7 +70,7 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 ## Application organization
 
 ```text
-exalted-flask/
+web_proj_2/
 ├── app/
 │   ├── __init__.py              # Flask application factory, extension setup, logging
 │   ├── extensions.py            # SQLAlchemy and Flask-Login instances
@@ -90,7 +95,8 @@ exalted-flask/
 │       ├── js/session_live.js   # Live Session screen: dice form and leave beacon
 │       ├── js/session_notes.js  # Posts notes without a reload
 │       ├── js/map.js            # Leaflet markers and location popups
-│       └── assets/creation-map.svg # Local map background; replaceable asset
+│       └── assets/exalted_map.jpeg # Original map of Creation (Leaflet image overlay)
+├── migrations/                  # Alembic initial schema (not used at runtime; app uses db.create_all())
 ├── instance/                    # Local SQLite database and log directory at runtime
 ├── tests/test_app.py            # Account, budget, permissions, and dice tests
 ├── pytest.ini                   # Ensures project root is on pytest's import path
@@ -110,7 +116,7 @@ Python 3.10 or newer is recommended.
 ### Windows 10 (PowerShell)
 
 1. Extract the ZIP to a normal user folder, such as `Documents\Exalted-Chronicle`. Do not extract it into `Windows`, `Program Files`, or another protected system folder.
-2. Open PowerShell in the extracted `exalted-flask` folder. In File Explorer, open that folder, click the address bar, type `powershell`, and press Enter.
+2. Open PowerShell in the extracted project folder. In File Explorer, open that folder, click the address bar, type `powershell`, and press Enter.
 3. Check that Python is installed: `py --version`. Python 3.10 or newer is recommended. If `py` is not recognized, install Python from the official Python website and reopen PowerShell.
 4. Create an isolated virtual environment and install the project packages without administrator privileges:
 
@@ -151,7 +157,7 @@ The SQLite database is stored in `instance\exalted.db`; logs are stored in `inst
 
 ### macOS / Linux
 
-Run these commands from the extracted `exalted-flask` project directory. If `python3 -m venv` is unavailable on Debian/Ubuntu, install the `python3-venv` package first.
+Run these commands from the extracted project directory. If `python3 -m venv` is unavailable on Debian/Ubuntu, install the `python3-venv` package first.
 
 1. Create and activate a virtual environment, then install application and test dependencies:
 
@@ -324,49 +330,7 @@ The tests cover application initialization, account registration/login, characte
 - The supplied source is presented as Exalted 1st Edition. The character builder and dice roller implement the allocation and resolution rules explicitly represented in the supplied JavaScript and mechanics page; they are not a complete implementation of every rule in the tabletop books.
 - The application is a campaign-management companion, not a full virtual tabletop. It does not yet provide grid combat, initiative automation, map drawing, live chat, or file uploads. Live updates use short polling (every 3–5 s) rather than WebSockets, which keeps it compatible with PythonAnywhere's WSGI hosting.
 - The Storyteller's ability to create and manage a campaign is permission-checked on the server. Character sheets are private to their owner by default. The Storyteller can view a read-only copy of a character sheet when its owner has assigned that character to the Storyteller’s campaign.
-- The map image is a new schematic asset because the referenced JPEG was absent from the supplied files. The original seven location descriptions were retained. Their numeric coordinates came from the missing original JPEG and cannot be verified against the replacement schematic; if the group has `exalted_map.jpeg`, replace the SVG and restore/verify those original coordinates before presenting the map as geographically accurate.
 
-
-## Complete route list
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/` | Lore / home |
-| GET | `/mechanics` | Rules reference |
-| GET | `/map` | Creation map |
-| GET, POST | `/register` | Register account |
-| GET, POST | `/login` | Sign in |
-| POST | `/logout` | Sign out |
-| GET | `/dashboard` | User dashboard |
-| GET | `/characters` | Character vault |
-| GET, POST | `/characters/new` | Create character |
-| GET | `/characters/<id>` | View owned character |
-| GET, POST | `/characters/<id>/edit` | Edit owned character |
-| POST | `/characters/<id>/delete` | Delete owned character |
-| GET | `/campaigns` | Campaign list |
-| GET, POST | `/campaigns/new` | Create campaign |
-| POST | `/campaigns/join` | Join with invitation code |
-| GET | `/campaigns/<id>` | Campaign overview |
-| POST | `/campaigns/<id>/character` | Assign own character |
-| GET, POST | `/campaigns/<id>/edit` | Edit campaign (Storyteller) |
-| POST | `/campaigns/<id>/delete` | Delete campaign (Storyteller) |
-| POST | `/campaigns/<id>/sessions/new` | Create session (Storyteller) |
-| GET, POST | `/sessions/<id>` | View session / add note |
-| GET, POST | `/sessions/<id>/edit` | Edit session (Storyteller) |
-| POST | `/sessions/<id>/delete` | Delete session (Storyteller) |
-| POST | `/sessions/<id>/status` | Toggle planned/completed |
-| POST | `/campaigns/<id>/npcs` | Create NPC (Storyteller) |
-| GET, POST | `/npcs/<id>/edit` | Edit NPC (Storyteller) |
-| POST | `/npcs/<id>/delete` | Delete NPC (Storyteller) |
-| GET | `/sessions/<id>/live` | Live Session screen |
-| GET | `/campaigns/<id>/updates` | Live change feed: fresh HTML for stale panels (JSON) |
-| POST | `/sessions/<id>/live/leave` | Leave the Session screen |
-| POST | `/sessions/<id>/roll` | Roll dice in session (active members only) |
-| GET | `/campaigns/<id>/characters/<character_id>` | Storyteller read-only character sheet |
-| GET, POST | `/notes/<id>/edit` | Edit own note / Storyteller edit |
-| POST | `/notes/<id>/delete` | Delete own note / Storyteller delete |
-| POST | `/campaigns/<id>/members/<user_id>/remove` | Remove player (Storyteller) |
-| POST | `/campaigns/<id>/leave` | Leave campaign (player) |
 
 ## Guia do usuário (Português)
 
