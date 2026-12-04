@@ -16,9 +16,15 @@ def app():
             "SQLALCHEMY_DATABASE_URI": "sqlite://",
         }
     )
+    # The app context is opened only around setup and teardown, never kept open during the
+    # test: if it stayed open, Flask would reuse it (and its ``g``) for every request, and
+    # Flask-Login caches the signed-in user in ``g`` - so every test client would act as
+    # whichever user made the first request. Flask-SQLAlchemy keeps the in-memory SQLite
+    # database alive between contexts (it uses a StaticPool for ``sqlite://``).
     with application.app_context():
         db.create_all()
-        yield application
+    yield application
+    with application.app_context():
         db.session.remove()
         db.drop_all()
 

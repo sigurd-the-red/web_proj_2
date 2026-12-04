@@ -56,7 +56,7 @@ ROLL_CASES = [
     pytest.param([5, 5, 5], 5, "standard", 3, False, True, id="dice-equal-to-difficulty-are-successes"),
     pytest.param([10, 10], 10, "standard", 4, False, True, id="difficulty-ten-is-met-by-tens"),
     pytest.param([2, 3, 4], 5, "standard", 0, False, False, id="all-red-no-ones-is-a-plain-failure"),
-    pytest.param([1, 6], 6, "standard", 0, True, False, id="a-one-without-successes-is-a-botch"),
+    pytest.param([1, 5], 6, "standard", 0, True, False, id="a-one-without-successes-is-a-botch"),
     pytest.param([1, 1, 1], 1, "standard", 3, False, True, id="ones-meeting-difficulty-one-are-successes"),
     pytest.param([1, 7], 6, "standard", 1, False, True, id="a-one-with-a-success-is-not-a-botch"),
 ]
