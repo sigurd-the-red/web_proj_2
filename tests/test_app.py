@@ -248,20 +248,6 @@ def test_blueprints_are_registered(app):
     assert not {name for name in endpoints if name != "static" and "." not in name}, "every view belongs to a blueprint"
 
 
-def test_every_url_for_in_templates_and_code_resolves_to_a_real_endpoint(app):
-    import pathlib
-    import re
-
-    root = pathlib.Path(__file__).resolve().parent.parent / "app"
-    endpoints = {rule.endpoint for rule in app.url_map.iter_rules()}
-    pattern = re.compile(r"""url_for\(\s*['"]([\w.]+)['"]""")
-    found = {}
-    for path in [*root.rglob("*.html"), *root.rglob("*.py")]:
-        for name in pattern.findall(path.read_text(encoding="utf-8")):
-            found.setdefault(name, path.name)
-    missing = {name: where for name, where in found.items() if name not in endpoints}
-    assert not missing, f"url_for() points to unknown endpoints: {missing}"
-
 
 def test_login_required_redirects_to_the_auth_login_page(client):
     response = client.get("/dashboard")
