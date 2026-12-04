@@ -1,355 +1,273 @@
-# Exalted Chronicle — Exalted 1st Edition Campaign Manager
-
-A Flask web application based on the group's original Exalted 1E website. It keeps the original dark, gold-accented visual language and the supplied lore, mechanics, Solar character-builder categories, and Creation map locations, while adding accounts, persisted character sheets, campaigns, Storyteller tools, session records, notes, NPCs, and a d10 roller.
-
-## Group and contribution division
-Nome do grupo: Exalted
-
-| Componentes | Responsabilidades (CRedit) |
-|---|---|
-| Gustavo Teixeira |  Validation, Supervision, Investigation, Project administration, Deploy, Writing - Review & Editing |
-| Miguel Enne | Software, Investigation, Writing - Review & Editing |
-| Pedro Chaboudt | Conceptualization, Methodology, Software, Resources, Writing - Original Draft, Investigation |
-
-- **Aplicação:** https://gustavteixeira.pythonanywhere.com/
-- **GitHub:** https://github.com/sigurd-the-red/web_proj_2
-
-## Features
-
-### Public reference pages
-
-- **Lore:** retains the supplied history article, covering the Primordial Age, the Primordial War, the First Age, the Age of Bronze, and the return of the Solars.
-- **Mechanics:** retains the supplied explanation of the Storyteller and players, character creation, scenes, d10 pools, successes, botches, Willpower, Virtues, and stunts.
-- **Map of Creation:** the original map image (`assets/exalted_map.jpeg`) with clickable markers for the seven supplied locations (Imperial City, Gem, The Lap, Paragon, Chiaroscuro, Nexus, Lookshy), built with Leaflet.
-
-### User accounts and character sheets
-
-- Register, sign in, and sign out. Passwords are stored as password hashes.
-- Create, view, edit, and delete Solar character sheets. The **Player** field is always your own account name: it is shown read-only in the builder and set by the server, so it cannot be changed (a tampered request is ignored).
-- Character sheets store the Caste, concept, Nature, Anima, Physical/Social/Mental Attributes, Abilities, specialties, Virtues, Willpower, Essence, motes, and backgrounds.
-- The browser provides live point-spend feedback. The server independently validates submitted values and point budgets, so bypassing JavaScript does not bypass the rules enforced by the application.
-- Attribute priorities must use 8, 6, and 4 points exactly once. Attribute dots range from 1 to 5. The five Caste-favored Abilities receive a starting dot; up to 20 additional Ability dots can be distributed. Abilities range from 0 to 5. Willpower ranges from 1 to 10, Essence from 1 to 5, and Virtues from 1 to 5.
-
-### Campaign and Storyteller tools
-
-- Create a campaign; its creator becomes the Storyteller.
-- Invite players using the campaign's unique invitation code.
-- Players can join with one of their own characters or join before choosing a character, then update their campaign character later from the campaign page.
-- The Storyteller can edit or delete their campaign, create/edit/delete NPCs, and create/edit/delete scheduled sessions.
-- Every participant can open campaign sessions and add party-visible notes. Authors can edit/delete their own notes; the Storyteller can edit/delete all notes and can add private notes visible only to the Storyteller. The Storyteller can remove players, and players can leave campaigns.
-- Each scheduled session has a live **Session** screen listing the campaign members currently present. Only members present on that screen can roll d10s; rolls are saved to the session record.
-- **Live updates (no page reloads).** The party roster, session notes, roll history and the active-users list refresh on their own when someone rolls, posts a note, joins/leaves/is removed from the campaign, or enters/leaves the Session screen. See [Live updates](#live-updates-observer-pattern) below.
-
-## Assignment requirements checklist
-
-| Requirement | Implementation |
-|---|---|
-| At least 5 routes | 37 routes in 5 blueprints (`main`, `auth`, `characters`, `campaigns`, `sessions`) covering reference pages, authentication, characters, campaigns, sessions, NPCs, and dice rolls |
-| At least 3 models | 9 models: `User`, `Character`, `Campaign`, `CampaignMembership`, `SessionRecord`, `SessionPresence`, `SessionNote`, `NPC`, and `RollRecord` |
-| At least 2 forms | 10 Flask-WTF forms: registration, login, character, campaign, join campaign, character selection, session, session note, NPC, and dice roller |
-| Debug / information logging | Python logging with a rotating file at `instance/logs/exalted.log`; `LOG_LEVEL` configures the logger independently of Flask debug mode (DEBUG logs request paths; important changes are INFO/WARNING) |
-| Persistent storage | Flask-SQLAlchemy with SQLite by default |
-
-## Technology
-
-- Python and Flask
-- Jinja2 templates
-- Flask-WTF and WTForms (including CSRF protection)
-- Flask-Login
-- Flask-SQLAlchemy / SQLAlchemy (creates missing tables at startup)
-- SQLite by default; another SQLAlchemy-supported database can be configured with `DATABASE_URL`
-- python-dotenv for environment configuration; `LOG_LEVEL` controls logging, `TIMEZONE` controls displayed/entered local times
-- Bootstrap 5, Leaflet, and the original custom CSS/JavaScript builder
-
-## Application organization
-
+# Exalted Chronicle — Gerenciador de Campanhas de Exalted 1ª Edição
+ 
+Aplicação web em Flask baseada no site do Trabalho 1 do grupo. Ela mantém o visual escuro com detalhes dourados, os textos de lore e de mecânica, as categorias do construtor de personagens Solares e os locais do mapa de Creation, e acrescenta contas de usuário, fichas de personagem salvas no banco de dados, campanhas, ferramentas para o Narrador (Storyteller), sessões, notas, NPCs e um rolador de dados d10 com atualizações em tempo real.
+ 
+- Aplicação no PythonAnywhere: https://gustavteixeira.pythonanywhere.com/
+ 
+---
+ 
+## 1. Preâmbulo
+ 
+### Nome do grupo
+ 
+Exalted
+ 
+### Componentes do grupo e divisão de tarefas
+ 
+Gustavo Teixeira — Validação, Supervisão, Investigação, Administração do projeto, Deploy (publicação no PythonAnywhere) e Escrita (revisão e edição).
+ 
+Miguel Enne — Software (implementação do aplicativo), Investigação e Escrita (revisão e edição).
+ 
+Pedro Chaboudt — Conceitualização, Metodologia, Software (implementação do aplicativo), Recursos, Escrita (rascunho original) e Investigação.
+ 
+A divisão segue a taxonomia CRediT (Contributor Roles Taxonomy). Na implementação do aplicativo, a parte de software ficou com Miguel Enne e Pedro Chaboudt; Pedro também concebeu a proposta e a metodologia e reuniu os recursos (textos, mapa e regras do site original); Gustavo Teixeira cuidou da administração do projeto, da validação do que foi entregue e da publicação da aplicação.
+ 
+ ## 2. Organização da aplicação
+ 
+### Visão geral da arquitetura
+ 
+A aplicação usa o padrão de fábrica (`create_app`) e é dividida em blueprints, um por área funcional. As regras de negócio mais pesadas ficam em módulos próprios (`sheet.py`, `realtime.py`, `events.py`, `access.py`), de forma que as rotas fiquem curtas. O banco é SQLite por padrão e as tabelas faltantes são criadas na inicialização com `db.create_all()`.
+ 
+As atualizações em tempo real usam o padrão Observer: no servidor, o `EventBus` (em `events.py`) é o sujeito e observadores registrados gravam cada mudança numa tabela de eventos; no navegador, o `LiveChannel` (em `live_updates.js`) consulta esse histórico a cada poucos segundos e substitui apenas os painéis que ficaram desatualizados.
+ 
+### Estrutura de diretórios
+ 
 ```text
 web_proj_2/
 ├── app/
-│   ├── __init__.py              # Flask application factory, extension setup, logging
-│   ├── extensions.py            # SQLAlchemy and Flask-Login instances
-│   ├── forms.py                 # Flask-WTF forms
-│   ├── models.py                # User, Character, Campaign, Membership, Session, NPC, Note, Roll, ChangeEvent
-│   ├── events.py                # Observer pattern: EventBus (subject) + observers that record/log changes
-│   ├── blueprints/              # HTTP layer, one Flask Blueprint per area
-│   │   ├── __init__.py          # register_blueprints(app)
-│   │   ├── main.py              # blueprint "main": lore, mechanics, map, dashboard, request debug log
-│   │   ├── auth.py              # blueprint "auth": register, login, logout
-│   │   ├── characters.py        # blueprint "characters": own sheets CRUD + Storyteller read-only view
-│   │   ├── campaigns.py         # blueprint "campaigns": campaigns, membership, NPCs, roster, live change feed
-│   │   └── sessions.py          # blueprint "sessions": sessions, notes, live Session screen, dice rolls
-│   ├── access.py                # Shared permission helpers (campaign membership, Storyteller check)
-│   ├── sheet.py                 # Character-sheet rules and server-side point-budget validation
-│   ├── realtime.py              # Dice rolling, presence heartbeat, roll pagination, live panel rendering
+│   ├── __init__.py
+│   ├── extensions.py
+│   ├── forms.py
+│   ├── models.py
+│   ├── access.py
+│   ├── sheet.py
+│   ├── events.py
+│   ├── realtime.py
+│   ├── routes.py
+│   ├── blueprints/
+│   │   ├── __init__.py
+│   │   ├── main.py
+│   │   ├── auth.py
+│   │   ├── characters.py
+│   │   ├── campaigns.py
+│   │   └── sessions.py
 │   ├── templates/
-│   │   ├── base.html            # Shared navigation, flashes, footer
-│   │   ├── home.html            # Supplied Exalted history/lore page
-│   │   ├── mechanics.html       # Supplied mechanics page
-│   │   ├── map.html             # Interactive Creation map
-│   │   ├── dashboard.html       # Signed-in user's overview
-│   │   ├── auth/                # Login and registration
-│   │   ├── characters/          # Character list, builder, character detail
-│   │   ├── campaigns/           # Campaign list, form, Storyteller dashboard, _roster.html live panel
-│   │   └── sessions/            # Session details, live screen, _notes/_rolls/_active.html live panels
+│   │   ├── base.html
+│   │   ├── home.html
+│   │   ├── mechanics.html
+│   │   ├── map.html
+│   │   ├── dashboard.html
+│   │   ├── auth/
+│   │   ├── characters/
+│   │   ├── campaigns/
+│   │   ├── sessions/
+│   │   └── errors/
 │   └── static/
-│       ├── css/styles.css       # Supplied theme plus application components
-│       ├── js/character.js      # Caste bonuses and client-side dot allocation
-│       ├── js/live_updates.js   # LiveChannel: polls the change feed and refreshes panels (observer)
-│       ├── js/rolls_pager.js    # Roll history pages (20 rolls each) without reloading
-│       ├── js/session_live.js   # Live Session screen: dice form and leave beacon
-│       ├── js/session_notes.js  # Posts notes without a reload
-│       ├── js/map.js            # Leaflet markers and location popups
-│       └── assets/exalted_map.jpeg # Original map of Creation (Leaflet image overlay)
-├── instance/                    # Local SQLite database and log directory at runtime
-├── .github/workflows/tests.yml  # GitHub Actions: runs pytest on every push and pull request
-├── tests/                       # pytest suite
-├── pytest.ini                   # Ensures project root is on pytest's import path
-├── config.py                    # Environment-based configuration
-├── run.py                       # Local entry point and WSGI import target
+│       ├── css/styles.css
+│       ├── js/
+│       └── assets/exalted_map.jpeg
+├── migrations/
+├── tests/
+├── .github/workflows/tests.yml
+├── config.py
+├── run.py
+├── pytest.ini
 ├── requirements.txt
 ├── requirements-dev.txt
-├── .env.example
 ├── .gitignore
 └── README.md
 ```
-
-## Installation and local execution
-
-Python 3.10 or newer is recommended.
-
-### Windows 10 (PowerShell)
-
-1. Extract the ZIP to a normal user folder, such as `Documents\Exalted-Chronicle`. Do not extract it into `Windows`, `Program Files`, or another protected system folder.
-2. Open PowerShell in the extracted project folder. In File Explorer, open that folder, click the address bar, type `powershell`, and press Enter.
-3. Check that Python is installed: `py --version`. Python 3.10 or newer is recommended. If `py` is not recognized, install Python from the official Python website and reopen PowerShell.
-4. Create an isolated virtual environment and install the project packages without administrator privileges:
-
-   ```powershell
-   py -3 -m venv .venv
-   .\.venv\Scripts\python.exe -m pip install --upgrade pip
-   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-   ```
-
-5. Optional: `Copy-Item .env.example .env` and edit it to change `LOG_LEVEL`, `TIMEZONE` or `DATABASE_URL`. Nothing is required: the defaults work, including the cookie signing key (this site is meant for a handful of friends).
-6. Start the application. The app creates any missing database tables automatically on startup; no migration command is required. The SQLite database is created at `instance/exalted.db`.
-
-   ```powershell
-   .\.venv\Scripts\python.exe run.py
-   ```
-
-7. Visit `http://127.0.0.1:5000` in your browser. The development server listens only on this computer. Stop it with `Ctrl+C` in PowerShell. Do not change the host to `0.0.0.0` or expose this development server to the internet.
-
-If you change the models while the database is still disposable and do not need its contents, stop the app and delete `instance\exalted.db`; the next start will create a fresh database using the current models. `db.create_all()` creates missing tables but does not alter existing tables or columns.
-
-
-The tests also run automatically on GitHub Actions (`.github/workflows/tests.yml`) on every push and pull request; results appear in the repository's **Actions** tab.
-
-To run the automated tests, install the test dependency and execute pytest:
-
+ 
+Durante a execução também é criado o diretório `instance/`, com o banco SQLite (`instance/exalted.db`) e os logs (`instance/logs/`). Ele não vai para o GitHub (está no `.gitignore`).
+ 
+### Arquivos da raiz
+ 
+`run.py` — ponto de entrada. Cria a aplicação com `create_app()` e a expõe como `app`; é o arquivo importado pelo WSGI do PythonAnywhere. Rodando `python run.py`, o servidor de desenvolvimento sobe apenas em `127.0.0.1:5000`.
+ 
+`config.py` — classe `Config` com as configurações lidas de variáveis de ambiente (via python-dotenv): `SECRET_KEY`, `LOG_LEVEL` (padrão `DEBUG`), `TIMEZONE` (padrão `America/Sao_Paulo`), `DATABASE_URL` (padrão SQLite em `instance/exalted.db`) e `SESSION_COOKIE_SECURE`. Também define cookies `HttpOnly` e `SameSite=Lax` e desliga o limite de tempo do token CSRF
+ 
+`requirements.txt` — dependências da aplicação: Flask, Flask-SQLAlchemy, Flask-WTF, Flask-Login, email-validator, python-dotenv e tzdata.
+ 
+`requirements-dev.txt` — dependências de desenvolvimento, usadas para rodar os testes (pytest).
+ 
+`pytest.ini` — configura o pytest (diretório `tests/` e caminhos de importação).
+ 
+`.gitignore` — ignora `.env`, ambientes virtuais, caches, o banco SQLite e os logs.
+ 
+`.github/workflows/tests.yml` — GitHub Actions: instala as dependências e roda o pytest a cada push e pull request.
+ 
+`migrations/` — configuração do Alembic com a migração inicial do esquema (`versions/c02641e8562b_initial_schema.py`). A aplicação atual não depende dela: as tabelas são criadas por `db.create_all()`.
+ 
+### Diretório `app/` — núcleo da aplicação
+ 
+`__init__.py` — fábrica `create_app()`. Carrega a configuração, cria a pasta `instance/` e a de logs, inicia as extensões, registra os observadores de eventos, cria as tabelas, registra os blueprints, define o filtro de template `localtime` (converte UTC para o fuso configurado), as páginas de erro 403, 404 e 500 e o log rotativo.
+ 
+`extensions.py` — instâncias compartilhadas de `SQLAlchemy` (`db`), `LoginManager` (`login_manager`) e `CSRFProtect` (`csrf`), para evitar importações circulares.
+ 
+`models.py` — os models do banco:
+- `User`: conta do usuário, com senha guardada apenas como hash.
+- `Character`: ficha de personagem Solar (Caste, conceito, Nature, Anima e a ficha completa em JSON).
+- `Campaign`: campanha, com código de convite único; o criador é o Narrador.
+- `CampaignMembership`: participação de um usuário numa campanha (papel de jogador ou Narrador) e o personagem escolhido.
+- `SessionRecord`: sessão agendada de uma campanha.
+- `SessionPresence`: quem está presente na tela ao vivo de uma sessão.
+- `SessionNote`: nota de sessão, visível ao grupo ou só ao Narrador.
+- `NPC`: personagem do Narrador.
+- `RollRecord`: rolagem de dados guardada (parada, dificuldade, dados, sucessos, botch).
+- `ChangeEvent`: histórico de mudanças consultado pelas páginas abertas para se atualizarem.
+ 
+`forms.py` — os formulários Flask-WTF listados no preâmbulo. Os pontos dinâmicos da ficha (atributos, habilidades etc.) não são campos do formulário: são lidos e validados em `sheet.py`.
+ 
+`access.py` — funções de controle de acesso reutilizadas pelos blueprints: `campaign_membership` (devolve 403 para quem não participa da campanha), `require_storyteller` (exige o papel de Narrador) e `populate_character_choices` (preenche a lista de personagens do usuário nos formulários).
+ 
+`sheet.py` — regras da ficha de personagem: grupos de atributos, habilidades por Caste e virtudes; validação, no servidor, dos orçamentos de pontos (prioridades 8/6/4, 20 pontos extras de habilidades, limites de Vontade, Essência e Virtudes); e funções que montam os dados do editor da ficha.
+ 
+`events.py` — o padrão Observer no servidor. A classe `EventBus` publica eventos por tópico (`roster`, `notes`, `rolls` e `presence`). Os observadores `record_change` (grava um `ChangeEvent` na mesma transação da mudança) e `log_change` (registra uma linha de debug) são registrados em `register_default_observers()`.
+ 
+`realtime.py` — suporte ao modo ao vivo: execução da rolagem de dados (`perform_roll`), controle de presença com janela de 30 segundos (`touch_presence`, `active_members`), paginação do histórico de rolagens (20 por página), filtro de notas visíveis e renderização dos painéis atualizáveis (`render_panel`).
+ 
+`routes.py` — arquivo legado, com a versão anterior das rotas num único módulo. Não é importado por nenhuma parte da aplicação atual; as rotas em uso estão em `app/blueprints/`.
+ 
+### Diretório `app/blueprints/` — camada HTTP
+ 
+`__init__.py` — função `register_blueprints(app)`, que registra os cinco blueprints.
+ 
+`main.py` — blueprint `main`: página inicial com a lore (`/`), mecânicas (`/mechanics`), mapa de Creation (`/map`) e painel do usuário (`/dashboard`). Também registra em log o início de cada requisição.
+ 
+`auth.py` — blueprint `auth`: cadastro (`/register`), login por nome de usuário ou e-mail (`/login`) e logout (`/logout`, somente POST). Redirecionamentos pelo parâmetro `next` só aceitam endereços do próprio site.
+ 
+`characters.py` — blueprint `characters`: lista, criação, visualização, edição e exclusão das fichas do próprio usuário, mais a visualização somente leitura da ficha de um jogador pelo Narrador da campanha. O campo Player é sempre o nome do usuário logado e definido pelo servidor.
+ 
+`campaigns.py` — blueprint `campaigns`: lista e criação de campanhas, entrada por código de convite, página da campanha, troca do personagem da campanha, edição e exclusão da campanha, CRUD de NPCs, remoção de jogadores, saída da campanha e o endereço de atualizações (`/campaigns/<id>/updates`) consultado pelas páginas abertas.
+ 
+`sessions.py` — blueprint `sessions`: criação, visualização, edição, exclusão e troca de status (planejada/concluída) das sessões, notas (criar, editar, excluir), a tela ao vivo da sessão, a saída dela, o histórico de rolagens paginado e a rolagem de dados.
+ 
+### Diretório `app/templates/` — páginas (Jinja2)
+ 
+`base.html` — layout comum: barra de navegação, mensagens flash e rodapé. As demais páginas estendem este arquivo.
+ 
+`home.html`, `mechanics.html`, `map.html` — páginas públicas de lore, mecânicas e mapa.
+ 
+`dashboard.html` — resumo do usuário logado (personagens e campanhas).
+ 
+`auth/` — `login.html` e `register.html`.
+ 
+`characters/` — `list.html` (lista de personagens), `form.html` (construtor de ficha) e `detail.html` (ficha completa, também usada na visão do Narrador).
+ 
+`campaigns/` — `list.html` (campanhas e formulário de entrada por código), `form.html` (criar/editar campanha), `detail.html` (página da campanha), `npc_form.html` (NPC) e `_roster.html` (painel do grupo atualizado ao vivo).
+ 
+`sessions/` — `detail.html` (sessão, notas e histórico), `live.html` (tela ao vivo com dados), `form.html` (criar/editar sessão), `note_form.html` (editar nota) e os painéis atualizáveis `_active.html`, `_notes.html` e `_rolls.html`.
+ 
+`errors/` — `403.html`, `404.html` e `500.html`.
+ 
+Os arquivos com prefixo `ch_` (em `characters/`) e `cm_` (em `campaigns/`) são versões antigas das telas e não são usados pelos blueprints atuais.
+ 
+### Diretório `app/static/` — arquivos estáticos
+ 
+`css/styles.css` — tema escuro com dourado e componentes próprios da aplicação.
+ 
+`assets/exalted_map.jpeg` — imagem do mapa de Creation, usada pelo Leaflet.
+ 
+`js/character.js` — construtor de fichas no navegador: bônus por Caste, distribuição de pontos e contagem dos pontos gastos em tempo real.
+ 
+`js/map.js` — marcadores clicáveis e janelas de detalhe dos sete locais do mapa.
+ 
+`js/live_updates.js` — `LiveChannel`, o lado cliente do Observer: consulta periodicamente o endereço de atualizações e troca o HTML dos painéis marcados com `data-live-panel`.
+ 
+`js/rolls_pager.js` — paginação do histórico de rolagens sem recarregar a página.
+ 
+`js/session_live.js` — tela ao vivo: envio do formulário de dados e aviso de saída da sessão.
+ 
+`js/session_notes.js` — envio de notas sem recarregar a página.
+ 
+### Diretório `tests/` — testes automatizados (pytest)
+ 
+`conftest.py` — fixtures compartilhadas (aplicação com banco SQLite em memória e CSRF desligado). `helpers.py` — funções auxiliares usadas pelos testes.
+ 
+`test_app.py` — testes gerais: páginas públicas, cadastro, fichas e orçamento de pontos, fluxo de convite, 403 para quem não participa da campanha, nome do jogador travado, paginação de rolagens e blueprints.
+ 
+`test_dice_rolls.py` — resultado das rolagens (sucesso, 10 duplo, dano, botch, parada zero), validações, exigência de presença e de participação, e eventos publicados.
+ 
+`test_updates_feed.py` — endereço de atualizações: cursores, seleção de painéis, isolamento por campanha e sessão, notas privadas e controle de acesso.
+ 
+`test_note_permissions.py` — quem pode criar, ler, editar e excluir notas (autor, Narrador, outros jogadores, visitantes).
+ 
+`test_presence.py` — presença na tela ao vivo: batimento, expiração, saída e lista de ativos.
+ 
+`test_login.py` — login e logout: credenciais inválidas, redirecionamento seguro, registro em log sem senhas e proteção CSRF.
+ 
+---
+ 
+## 3. Guia do usuário
+ 
+### Instalação e execução local
+ 
+Requer Python 3.10 ou mais novo.
+ 
+No Windows (PowerShell), dentro da pasta do projeto:
+ 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pytest -q
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe run.py
 ```
-
-The SQLite database is stored in `instance\exalted.db`; logs are stored in `instance\logs\exalted.log`. Back up the database before deleting or replacing the project folder.
-
-### macOS / Linux
-
-Run these commands from the extracted project directory. If `python3 -m venv` is unavailable on Debian/Ubuntu, install the `python3-venv` package first.
-
-1. Create and activate a virtual environment, then install application and test dependencies:
-
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   python -m pip install --upgrade pip
-   python -m pip install -r requirements-dev.txt
-   ```
-
-2. Optional: `cp .env.example .env` and edit it to change `LOG_LEVEL`, `TIMEZONE` or `DATABASE_URL`. The defaults work as they are.
-3. Run the automated tests, then start the application:
-
-   ```bash
-   python -m pytest -q
-   python run.py
-   ```
-
-   The app creates missing database tables automatically at startup; no migration command is required. Visit `http://127.0.0.1:5000`. Stop it with `Ctrl+C`. The development server binds only to this computer and should not be exposed directly to the internet.
-
-If you change the models while the database is still disposable and do not need its contents, stop the app and delete `instance/exalted.db`; the next start creates a fresh database from the current models. `db.create_all()` creates missing tables but does not alter existing tables or columns.
-
-## User guide
-
-### 1. Create an account
-
-Open **Join the Chronicle**, provide a username, email, and password, then submit the registration form. After registration the application signs you in and opens your dashboard.
-
-### 2. Create a Solar character
-
-Open **Characters → Create Solar**. Enter the character identity (the Player field is your account name and is locked) and choose one of the five Solar Castes. Select Physical, Social, and Mental priorities using 8, 6, and 4 points once each. Distribute Attribute dots within those budgets. The selected Caste determines the five favored Abilities, which start at one dot; distribute up to 20 more Ability dots. Enter specialties, Virtues, Willpower, Essence, motes, and backgrounds, then save. The server validates the submitted sheet before it is stored.
-
-Open a saved sheet to review its values, edit it, or delete it.
-
-### 3. Start a campaign as Storyteller
-
-Open **Campaigns → Create campaign**, enter a name, starting location, and premise. The account that creates the campaign becomes its Storyteller. The campaign page displays a unique invitation code; share that code with your players.
-
-The Storyteller can edit the campaign, schedule sessions, add NPCs, and record GM-only session notes.
-
-### 4. Join a campaign as a player
-
-Open **Campaigns**, enter the invitation code, and optionally select one of your character sheets. After joining, the campaign appears in your campaign hall and dashboard. Players can view session information, add party-visible notes, and use the campaign dice roller.
-
-### 5. Run sessions and keep a chronicle
-
-Open a campaign and select a session. The session page contains the date, session brief, notes and roll history; **Join Session** opens the live Session screen, where present members see each other and roll d10s. Players' notes are visible to the party. The Storyteller may choose **Storyteller only** for private preparation or secrets. The Storyteller can switch a session between planned and completed.
-
-### 6. Roll dice
-
-Choose a pool from 0 to 50 dice, a difficulty from 1 to 10, and either a standard or damage roll. The difficulty is the number each die is compared with: a die equal to or above it is a success (green) and a die below it is a failure (red). For a standard roll a success on a 10 counts as two; for damage, a 10 counts as one. A roll with at least one success succeeds. A botch is recorded when a roll has no successes and at least one die shows 1. Every roll is stored and displayed in the campaign or session history.
-
-## Complete route list
-
-The application registers 37 application routes (plus Flask's static-file route), split across five blueprints. Endpoint names are `<blueprint>.<function>` and are used with `url_for`, e.g. `url_for('campaigns.detail', campaign_id=1)`. The URLs themselves are unchanged. Access control is enforced server-side.
-
-| Blueprint | Module | Endpoints |
-|---|---|---|
-| `main` | `app/blueprints/main.py` | `home`, `mechanics`, `map_page`, `dashboard` |
-| `auth` | `app/blueprints/auth.py` | `register`, `login`, `logout` |
-| `characters` | `app/blueprints/characters.py` | `index`, `new`, `detail`, `edit`, `delete`, `campaign_detail` |
-| `campaigns` | `app/blueprints/campaigns.py` | `index`, `new`, `join`, `detail`, `update_character`, `edit`, `delete`, `add_npc`, `edit_npc`, `delete_npc`, `remove_member`, `leave`, `updates` |
-| `sessions` | `app/blueprints/sessions.py` | `create`, `detail`, `edit`, `delete`, `toggle_status`, `edit_note`, `delete_note`, `live`, `live_leave`, `rolls`, `roll` |
-
-| Methods | URL | Purpose / permission |
-|---|---|---|
-| GET | `/` | Lore / home |
-| GET | `/mechanics` | Rules reference |
-| GET | `/map` | Creation map |
-| GET, POST | `/register` | Account registration |
-| GET, POST | `/login` | Account login |
-| POST | `/logout` | Account logout |
-| GET | `/dashboard` | Signed-in dashboard |
-| GET | `/characters` | Own character list |
-| GET, POST | `/characters/new` | Create own character |
-| GET | `/characters/<character_id>` | View own character |
-| GET | `/characters/<character_id>/edit` | Edit own character |
-| POST | `/characters/<character_id>/delete` | Delete own character |
-| GET | `/campaigns` | Campaign list / join form |
-| GET, POST | `/campaigns/new` | Create campaign |
-| POST | `/campaigns/join` | Join using invite code |
-| GET | `/campaigns/<campaign_id>` | Campaign page (member only) |
-| GET | `/campaigns/<campaign_id>/characters/<character_id>` | Assigned character sheet, read-only (Storyteller) |
-| POST | `/campaigns/<campaign_id>/character` | Assign own character |
-| GET, POST | `/campaigns/<campaign_id>/edit` | Edit campaign (Storyteller) |
-| POST | `/campaigns/<campaign_id>/delete` | Delete campaign (Storyteller) |
-| POST | `/campaigns/<campaign_id>/sessions/new` | Create session (Storyteller) |
-| GET, POST | `/sessions/<session_id>` | View session / add note (member) |
-| GET, POST | `/sessions/<session_id>/edit` | Edit session (Storyteller) |
-| POST | `/sessions/<session_id>/delete` | Delete session (Storyteller) |
-| POST | `/sessions/<session_id>/status` | Toggle planned/completed (Storyteller) |
-| POST | `/campaigns/<campaign_id>/npcs` | Create NPC (Storyteller) |
-| GET, POST | `/npcs/<npc_id>/edit` | Edit NPC (Storyteller) |
-| POST | `/npcs/<npc_id>/delete` | Delete NPC (Storyteller) |
-| GET, POST | `/notes/<note_id>/edit` | Edit own note or any note (Storyteller) |
-| POST | `/notes/<note_id>/delete` | Delete own note or any note (Storyteller) |
-| POST | `/campaigns/<campaign_id>/members/<user_id>/remove` | Remove player (Storyteller) |
-| POST | `/campaigns/<campaign_id>/leave` | Leave campaign (player) |
-| GET | `/sessions/<session_id>/live` | Live Session screen (member) |
-| GET | `/campaigns/<campaign_id>/updates` | Live change feed polled by open pages: fresh HTML for stale panels; optional presence heartbeat (member) |
-| POST | `/sessions/<session_id>/live/leave` | Leave the Session screen (member) |
-| GET | `/sessions/<session_id>/rolls?page=N` | One page of the roll history as JSON/HTML (member) |
-| POST | `/sessions/<session_id>/roll` | Roll dice in session (active member only, JSON) |
-
-## Deployment on PythonAnywhere
-
-1. Push the application code to the group's GitHub repository, then create a PythonAnywhere account.
-2. Open a Bash console on PythonAnywhere and clone the repository:
-
-   ```bash
-   git clone https://github.com/YOUR-GROUP/YOUR-REPOSITORY.git
-   cd YOUR-REPOSITORY
-   python -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   cp .env.example .env
-   # Edit .env: LOG_LEVEL=INFO, TIMEZONE=America/Sao_Paulo, SESSION_COOKIE_SECURE=true
-   ```
-
-3. Edit `.env` (optional). Set `SESSION_COOKIE_SECURE=true` on the HTTPS PythonAnywhere deployment. Ensure the `instance/` directory is writable by the PythonAnywhere account. The default SQLite database will be located there.
-4. In the PythonAnywhere **Web** tab, create a Flask web app using the Python version matching the virtual environment.
-5. Set the virtualenv path to the repository's `.venv` directory.
-6. Edit the WSGI configuration file and point it to the cloned repository. Example (replace the username and directory):
-
-   ```python
-   import sys
-   project_home = '/home/YOUR_USERNAME/YOUR-REPOSITORY'
-   if project_home not in sys.path:
-       sys.path.insert(0, project_home)
-
-   from run import app as application
-   ```
-
-7. Reload the web app from the PythonAnywhere **Web** tab and test registration, character creation, campaign creation, and a session roll.
-8. Add the resulting application URL to the group submission and to the preamble above.
-
-The application creates missing tables automatically when it starts. This lightweight setup is intended for the pre-launch project while its data is disposable. If the models change and you do not need the existing data, stop the application and delete `instance/exalted.db`; the next start creates a new database from the current models. Existing tables are not altered in place. Once the application has real users and valuable data, do not delete the live database when changing its structure; plan a non-destructive database update first.
-
-## Live updates (observer pattern)
-
-Open pages no longer need a manual reload. The design is an observer pattern on both ends:
-
-**Server (`app/events.py`).** `EventBus` is the *subject*. Routes call `bus.publish(topic, campaign_id=..., session_id=...)` after a change, with topics `roster`, `notes`, `rolls` and `presence`, and know nothing about who listens. Observers are subscribed in `create_app`: `record_change` appends a row to the `ChangeEvent` table (the change feed) in the same transaction as the change, and `log_change` writes a debug log line. Because the feed lives in the database, it also works with several server processes. Silent departures (closed laptop, lost connection) are detected by the presence heartbeat and published as `presence` events too.
-
-**Browser (`static/js/live_updates.js`).** `LiveChannel` is the client-side subject: it polls `GET /campaigns/<id>/updates?after=<last event id>&panels=...`. The server answers with the new cursor plus freshly rendered HTML (the same Jinja partials used for the first page load, so permissions such as Storyteller-only notes are applied server-side) for only those panels whose topics changed. Each element marked `data-live-panel="<name>"` is an observer that swaps in the new HTML; other scripts can `channel.subscribe(name, callback)`.
-
-| Panel | Page | Refreshes when |
-|---|---|---|
-| `roster` | Campaign page | a player joins, leaves, is removed, or changes their campaign character |
-| `notes` | Session page | a note is added, edited or deleted |
-| `rolls` | Session page and live Session screen | a die roll is made |
-| `active` | Live Session screen | someone enters/leaves the screen, or the roster changes |
-
-Pages poll every 3 s (live screen, which doubles as the presence heartbeat) or 4–5 s (other pages, paused while the tab is hidden). To add a new live panel: create a `_panel.html` partial, add its topics to `PANEL_TOPICS` and a branch in `render_panel` in `app/realtime.py`, publish the event where the change happens, and mark the container with `data-live-panel`.
-
-## Logging and tests
-
-- Logs: `instance/logs/exalted.log` (rotating file handler).
-- Run the basic tests after installing dependencies:
-
-  ```bash
-  pip install -r requirements-dev.txt
-  pytest -q
-  ```
-
-The tests live in `tests/` (`conftest.py` holds the shared fixtures, `helpers.py` the shared helper functions):
-
-| File | Covers |
-|---|---|
-| `test_app.py` | smoke tests: registration, characters and point budgets, invitation flow, 403 for outsiders, roster feed, roll pagination, blueprint/`url_for` checks |
-| `test_dice_rolls.py` | green/red dice vs. difficulty, double 10s, damage, botches, pool 0, input validation, presence and membership requirements, stored records and events |
-| `test_updates_feed.py` | `/campaigns/<id>/updates`: cursors, panel selection, per-session and per-campaign scoping, heartbeat, private notes, access control |
-| `test_note_permissions.py` | who can write, read, edit and delete notes (author, Storyteller, other players, outsiders, anonymous), visibility rules, validation, events |
-| `test_presence.py` | live-screen presence: heartbeat, expiry and reaping, leaving, active panel, per-session tracking, access control |
-| `test_login.py` | invalid credentials, validation, logging without passwords, safe `next` redirects, logout, CSRF |
-
-## Notes and limitations
-
-- The supplied source is presented as Exalted 1st Edition. The character builder and dice roller implement the allocation and resolution rules explicitly represented in the supplied JavaScript and mechanics page; they are not a complete implementation of every rule in the tabletop books.
-- The application is a campaign-management companion, not a full virtual tabletop. It does not yet provide grid combat, initiative automation, map drawing, live chat, or file uploads. Live updates use short polling (every 3–5 s) rather than WebSockets, which keeps it compatible with PythonAnywhere's WSGI hosting.
-- The Storyteller's ability to create and manage a campaign is permission-checked on the server. Character sheets are private to their owner by default. The Storyteller can view a read-only copy of a character sheet when its owner has assigned that character to the Storyteller’s campaign.
-
-
-## Guia do usuário (Português)
-
-1. **Criar conta:** acesse `Register`, informe nome de usuário, e-mail e senha.
-2. **Criar personagem:** abra `Characters` e escolha `Create Solar`. Informe nome, jogador, Caste, conceito, Nature e Anima. Distribua os atributos usando as prioridades 8, 6 e 4 (cada uma uma única vez), respeitando o limite de cada categoria. Distribua até 20 pontos adicionais entre as Abilities; as cinco habilidades favorecidas pela Caste começam com um ponto. Salve a ficha.
-3. **Criar campanha:** abra `Campaigns` e escolha `Create campaign`. Quem cria a campanha torna-se Storyteller e recebe um código de convite.
-4. **Entrar em campanha:** outro usuário informa o código em `Join campaign`. Pode selecionar um personagem próprio ou fazer isso posteriormente na página da campanha.
-5. **Gerenciar campanha:** o Storyteller pode editar a campanha, administrar o roster, remover jogadores, cadastrar/editar/excluir NPCs e criar/editar/excluir sessões.
-6. **Participar de sessões:** participantes podem consultar sessões e registrar notas para o grupo. O Storyteller também pode registrar notas privadas. Autores podem editar/excluir suas próprias notas.
-7. **Rolar dados:** informe o tamanho da parada, a dificuldade e o tipo de rolagem. Os resultados são armazenados no histórico da campanha ou sessão. A dificuldade é comparada com cada dado: acima dela é sucesso (verde), igual é empate (amarelo, sem sucesso) e abaixo é falha (vermelho). Em rolagens normais, um 10 acima da dificuldade vale dois sucessos; em dano, vale um. Uma rolagem sem sucessos que contenha ao menos um 1 é um botch.
-8. **Horários:** datas e horas são inseridas/exibidas no fuso configurado em `TIMEZONE` (por padrão, `America/Sao_Paulo`); timestamps de auditoria são armazenados em UTC.
-
-## Screenshots
-
-Inclua nesta seção capturas reais das páginas Home, Character Builder, Campaign Detail (visão Storyteller), Session Detail e Map após executar a aplicação. As capturas não foram fabricadas: elas precisam ser obtidas do aplicativo em execução com dados de demonstração do grupo.
+ 
+No macOS ou Linux:
+ 
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python run.py
+```
+ 
+Depois, abra `http://127.0.0.1:5000` no navegador. Para parar o servidor, use `Ctrl+C`. As tabelas do banco são criadas sozinhas na primeira execução.
+ 
+Nada é obrigatório na configuração, mas é possível criar um arquivo `.env` na raiz do projeto com `LOG_LEVEL`, `TIMEZONE`, `DATABASE_URL`, `SECRET_KEY` ou `SESSION_COOKIE_SECURE` para alterar os padrões.
+ 
+Para rodar os testes:
+ 
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+ 
+Se o banco local estiver descartável e os models forem alterados, apague `instance/exalted.db`; um banco novo será criado na próxima execução (`db.create_all()` não altera tabelas já existentes).
+ 
+### Usando a aplicação
+ 
+**1. Criar uma conta.** Na página inicial, clique em "Join the Chronicle" e informe nome de usuário (3 a 40 caracteres), e-mail e senha (mínimo de 8 caracteres) duas vezes. Ao concluir, você já entra logado e vai para o seu painel. Nas próximas vezes, entre em "Sign in" com nome de usuário ou e-mail; a opção "Remember me" mantém o login. Para sair, use o botão de logout da barra de navegação.
+ 
+**2. Páginas públicas.** Sem precisar de conta, o menu oferece Lore (a história de Exalted), Mechanics (as regras básicas: Narrador e jogadores, criação de personagem, cenas, paradas de d10, sucessos, botches, Força de Vontade, Virtudes e stunts) e Map (o mapa de Creation, com marcadores clicáveis para Imperial City, Gem, The Lap, Paragon, Chiaroscuro, Nexus e Lookshy).
+ 
+**3. Criar um personagem Solar.** Abra "Characters" e escolha "Create Solar". Informe o nome do personagem, a Caste (Dawn, Zenith, Twilight, Night ou Eclipse), o conceito, a Nature e a Anima. O campo Player aparece travado com o nome da sua conta e não pode ser alterado. Distribua os pontos de atributos: as categorias Físico, Social e Mental recebem prioridades de 8, 6 e 4 pontos, cada uma usada uma única vez, e cada atributo vai de 1 a 5. As cinco habilidades favorecidas pela Caste começam com um ponto e você pode distribuir até 20 pontos adicionais, com cada habilidade entre 0 e 5. Preencha também especialidades, Virtudes (1 a 5), Força de Vontade (1 a 10), Essência (1 a 5), motes e antecedentes. O navegador mostra os pontos gastos em tempo real, mas o servidor confere tudo de novo ao salvar, então valores fora das regras são recusados. Na lista de personagens você pode abrir, editar ou excluir cada ficha.
+ 
+**4. Criar uma campanha como Narrador.** Abra "Campaigns", escolha criar campanha e informe o nome, o local inicial e a premissa. Quem cria a campanha vira o Narrador e recebe um código de convite único, exibido na página da campanha; compartilhe esse código com os jogadores. O Narrador pode editar ou excluir a campanha, cadastrar, editar e excluir NPCs, remover jogadores e criar, editar, excluir e marcar sessões como planejadas ou concluídas.
+ 
+**5. Entrar numa campanha como jogador.** Em "Campaigns", digite o código de convite e, se quiser, escolha um dos seus personagens (também é possível entrar sem personagem e escolher depois, na página da campanha). A campanha passa a aparecer na sua lista e no painel. Você pode trocar o personagem da campanha quando quiser e sair da campanha a qualquer momento. O Narrador consegue ver, somente para leitura, a ficha do personagem que você atribuiu à campanha dele; fora isso, suas fichas são privadas.
+ 
+**6. Sessões e notas.** Dentro de uma campanha, abra uma sessão para ver data, resumo, notas e histórico de rolagens. Qualquer participante pode escrever notas visíveis ao grupo; o autor pode editar e excluir as suas. O Narrador também pode marcar uma nota como "Storyteller only" (visível só para ele) e pode editar ou excluir qualquer nota.
+ 
+**7. Tela ao vivo e rolagem de dados.** Na sessão, entre na tela ao vivo ("Join Session"). Ali aparece a lista de quem está presente naquele momento (quem fecha a página ou perde a conexão some da lista depois de cerca de 30 segundos) e o rolador de dados. Somente quem está na tela ao vivo pode rolar. Informe o quantidade de dados (0 a 50 dados), a dificuldade (1 a 10) e o tipo de rolagem, padrão ou dano. Cada dado é um d10 comparado com a dificuldade: dado igual ou acima dela é sucesso (verde) e abaixo é falha (vermelho). Na rolagem padrão, um 10 vale dois sucessos; na de dano, vale um. Se não houver nenhum sucesso e ao menos um dado mostrar 1, a rolagem é um botch. Todas as rolagens ficam salvas e aparecem no histórico da sessão, 20 por página.
+ 
+**8. Atualizações sem recarregar.** O grupo (roster) da campanha, as notas, o histórico de rolagens e a lista de presentes se atualizam sozinhos quando alguém rola dados, escreve ou edita uma nota, entra, sai ou é removido da campanha, ou abre ou fecha a tela ao vivo. A página consulta o servidor a cada 3 a 5 segundos e pausa isso quando a aba está oculta.
+ 
+**9. Horários.** Datas e horas das sessões são digitadas e exibidas no fuso configurado em `TIMEZONE` (padrão `America/Sao_Paulo`); internamente tudo é guardado em UTC.
+ 
+### Rotas da aplicação
+ 
+Páginas públicas (`main`): `/` (lore), `/mechanics`, `/map`. Painel (exige login): `/dashboard`.
+ 
+Autenticação (`auth`): `/register`, `/login` e `/logout` (somente POST).
+ 
+Personagens (`characters`): `/characters` (lista), `/characters/new`, `/characters/<id>`, `/characters/<id>/edit`, `/characters/<id>/delete` (POST) e `/campaigns/<campanha>/characters/<personagem>` (ficha somente leitura para o Narrador).
+ 
+Campanhas (`campaigns`): `/campaigns`, `/campaigns/new`, `/campaigns/join` (POST), `/campaigns/<id>`, `/campaigns/<id>/character` (POST), `/campaigns/<id>/edit`, `/campaigns/<id>/delete` (POST), `/campaigns/<id>/npcs` (POST), `/npcs/<id>/edit`, `/npcs/<id>/delete` (POST), `/campaigns/<id>/members/<usuário>/remove` (POST), `/campaigns/<id>/leave` (POST) e `/campaigns/<id>/updates` (atualizações ao vivo).
+ 
+Sessões (`sessions`): `/campaigns/<id>/sessions/new` (POST), `/sessions/<id>`, `/sessions/<id>/edit`, `/sessions/<id>/delete` (POST), `/sessions/<id>/status` (POST), `/notes/<id>/edit`, `/notes/<id>/delete` (POST), `/sessions/<id>/live`, `/sessions/<id>/live/leave` (POST), `/sessions/<id>/rolls` (histórico paginado) e `/sessions/<id>/roll` (POST, rolagem de dados).
+ 
+O controle de permissões é feito no servidor: quem não participa de uma campanha recebe a página 403, e ações do Narrador (editar campanha, NPCs, sessões, notas privadas, remover jogadores) são recusadas para jogadores.
+ 
+### Limitações
+ 
+O construtor de fichas e o rolador implementam as regras presentes no material original do grupo; não são uma implementação completa dos livros de Exalted. A aplicação é um apoio para gerenciar campanhas, e não uma mesa virtual completa: não há combate em grade, automação de iniciativa, chat ao vivo nem envio de arquivos. As atualizações ao vivo usam consultas periódicas (polling) em vez de WebSockets, o que é compatível com a hospedagem WSGI do PythonAnywhere.
