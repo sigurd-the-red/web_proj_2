@@ -43,7 +43,6 @@ web_proj_2/
 │   ├── sheet.py
 │   ├── events.py
 │   ├── realtime.py
-│   ├── routes.py
 │   ├── blueprints/
 │   │   ├── __init__.py
 │   │   ├── main.py
@@ -123,8 +122,6 @@ Durante a execução também é criado o diretório `instance/`, com o banco SQL
  
 `realtime.py` — suporte ao modo ao vivo: execução da rolagem de dados (`perform_roll`), controle de presença com janela de 30 segundos (`touch_presence`, `active_members`), paginação do histórico de rolagens (20 por página), filtro de notas visíveis e renderização dos painéis atualizáveis (`render_panel`).
  
-`routes.py` — arquivo legado, com a versão anterior das rotas num único módulo. Não é importado por nenhuma parte da aplicação atual; as rotas em uso estão em `app/blueprints/`.
- 
 ### Diretório `app/blueprints/` — camada HTTP
  
 `__init__.py` — função `register_blueprints(app)`, que registra os cinco blueprints.
@@ -156,8 +153,6 @@ Durante a execução também é criado o diretório `instance/`, com o banco SQL
 `sessions/` — `detail.html` (sessão, notas e histórico), `live.html` (tela ao vivo com dados), `form.html` (criar/editar sessão), `note_form.html` (editar nota) e os painéis atualizáveis `_active.html`, `_notes.html` e `_rolls.html`.
  
 `errors/` — `403.html`, `404.html` e `500.html`.
- 
-Os arquivos com prefixo `ch_` (em `characters/`) e `cm_` (em `campaigns/`) são versões antigas das telas e não são usados pelos blueprints atuais.
  
 ### Diretório `app/static/` — arquivos estáticos
  
