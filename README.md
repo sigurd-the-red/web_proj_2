@@ -248,17 +248,55 @@ python -m pytest -q
 Se o banco local estiver descartável e os models forem alterados, apague `instance/exalted.db`; um banco novo será criado na próxima execução (`db.create_all()` não altera tabelas já existentes).
  
 ### Rotas da aplicação
- 
-Páginas públicas (`main`): `/` (lore), `/mechanics`, `/map`. Painel (exige login): `/dashboard`.
- 
-Autenticação (`auth`): `/register`, `/login` e `/logout` (somente POST).
- 
-Personagens (`characters`): `/characters` (lista), `/characters/new`, `/characters/<id>`, `/characters/<id>/edit`, `/characters/<id>/delete` (POST) e `/campaigns/<campanha>/characters/<personagem>` (ficha somente leitura para o Narrador).
- 
-Campanhas (`campaigns`): `/campaigns`, `/campaigns/new`, `/campaigns/join` (POST), `/campaigns/<id>`, `/campaigns/<id>/character` (POST), `/campaigns/<id>/edit`, `/campaigns/<id>/delete` (POST), `/campaigns/<id>/npcs` (POST), `/npcs/<id>/edit`, `/npcs/<id>/delete` (POST), `/campaigns/<id>/members/<usuário>/remove` (POST), `/campaigns/<id>/leave` (POST) e `/campaigns/<id>/updates` (atualizações ao vivo).
- 
-Sessões (`sessions`): `/campaigns/<id>/sessions/new` (POST), `/sessions/<id>`, `/sessions/<id>/edit`, `/sessions/<id>/delete` (POST), `/sessions/<id>/status` (POST), `/notes/<id>/edit`, `/notes/<id>/delete` (POST), `/sessions/<id>/live`, `/sessions/<id>/live/leave` (POST), `/sessions/<id>/rolls` (histórico paginado) e `/sessions/<id>/roll` (POST, rolagem de dados).
- 
+As rotas estão organizadas em cinco blueprints, conforme suas responsabilidades:
+
+**Páginas públicas** (`main`)
+- `GET /` — página inicial (lore).
+- `GET /mechanics` — mecânicas do jogo.
+- `GET /map` — mapa de Creation.
+- `GET /dashboard` — painel do usuário (exige autenticação).
+
+**Autenticação** (`auth`)
+- `GET, POST /register` — cadastro.
+- `GET, POST /login` — login.
+- `POST /logout` — logout (exige autenticação).
+
+**Personagens** (`characters`)
+- `GET /characters` — lista de personagens.
+- `GET, POST /characters/new` — criação de personagem.
+- `GET /characters/<id>` — visualização da ficha.
+- `GET, POST /characters/<id>/edit` — edição da ficha.
+- `POST /characters/<id>/delete` — exclusão da ficha.
+- `GET /campaigns/<campaign_id>/characters/<character_id>` — visualização somente leitura da ficha de um jogador pelo Narrador da campanha.
+
+**Campanhas** (`campaigns`)
+- `GET /campaigns` — lista de campanhas.
+- `GET, POST /campaigns/new` — criação de campanha.
+- `POST /campaigns/join` — entrada em campanha por código de convite.
+- `GET /campaigns/<id>` — detalhes da campanha.
+- `POST /campaigns/<id>/character` — alteração do personagem associado à campanha.
+- `GET, POST /campaigns/<id>/edit` — edição da campanha.
+- `POST /campaigns/<id>/delete` — exclusão da campanha.
+- `POST /campaigns/<id>/npcs` — cadastro de NPC.
+- `GET, POST /npcs/<id>/edit` — edição de NPC.
+- `POST /npcs/<id>/delete` — exclusão de NPC.
+- `POST /campaigns/<id>/members/<user_id>/remove` — remoção de jogador.
+- `POST /campaigns/<id>/leave` — saída de campanha.
+- `GET /campaigns/<id>/updates` — consulta do histórico de atualizações para os painéis em tempo real (retorna JSON).
+
+**Sessões** (`sessions`)
+- `POST /campaigns/<campaign_id>/sessions/new` — criação de sessão.
+- `GET, POST /sessions/<id>` — visualização da sessão e criação de notas.
+- `GET, POST /sessions/<id>/edit` — edição de sessão.
+- `POST /sessions/<id>/delete` — exclusão de sessão.
+- `POST /sessions/<id>/status` — alteração do status da sessão.
+- `GET, POST /notes/<id>/edit` — edição de nota.
+- `POST /notes/<id>/delete` — exclusão de nota.
+- `GET /sessions/<id>/live` — tela ao vivo da sessão.
+- `POST /sessions/<id>/live/leave` — saída da tela ao vivo.
+- `GET /sessions/<id>/rolls` — histórico paginado de rolagens (retorna JSON com HTML e informações de paginação).
+- `POST /sessions/<id>/roll` — execução de rolagem de dados (retorna JSON).
+
 O controle de permissões é feito no servidor: quem não participa de uma campanha recebe a página 403, e ações do Narrador (editar campanha, NPCs, sessões, notas privadas, remover jogadores) são recusadas para jogadores.
  
 ### Limitações
