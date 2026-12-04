@@ -14,7 +14,7 @@ Exalted
  
 ### Componentes do grupo e divisão de tarefas
  
-Gustavo Teixeira — Validação, Supervisão, Investigação, Administração do projeto, Deploy (publicação no PythonAnywhere) e Escrita (revisão e edição).
+Gustavo Teixeira — Validação, Supervisão, Investigação, Administração do projeto, Escrita (revisão e edição), CI e Deploy.
  
 Miguel Enne — Software (implementação do aplicativo), Investigação e Escrita (revisão e edição).
  
