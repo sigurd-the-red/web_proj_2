@@ -164,7 +164,7 @@ def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
     # Rolling before joining the Session screen is refused.
     assert client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "standard"}).status_code == 403
     assert client.get(f"/sessions/{session_id}/live").status_code == 200
-    values = iter([0, 5])  # d10 results 1 and 6 vs difficulty 6: below and equal => no successes, and a 1 => botch
+    values = iter([0, 4])  # d10 results 1 and 5 vs difficulty 6: both below => no successes, and a 1 => botch
     monkeypatch.setattr(realtime.secrets, "randbelow", lambda _n: next(values))
     assert client.post(f"/sessions/{session_id}/roll", data={"pool": 2, "difficulty": 6, "roll_type": "standard"}).status_code == 200
     with app.app_context():
@@ -182,7 +182,7 @@ def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
         assert damage.is_botch is False
 
 
-def test_dice_above_difficulty_are_green_equal_yellow_below_red(monkeypatch, client, app):
+def test_dice_at_or_above_difficulty_are_green_below_red(monkeypatch, client, app):
     register(client, "colorist", "colorist@example.com")
     _campaign_id, session_id = _make_session(client, app, "Color chronicle")
     import app.realtime as realtime
@@ -194,13 +194,13 @@ def test_dice_above_difficulty_are_green_equal_yellow_below_red(monkeypatch, cli
     with app.app_context():
         roll = RollRecord.query.order_by(RollRecord.id.desc()).first()
         assert roll.dice == [3, 5, 6, 10]
-        assert roll.successes == 3  # the 6 counts once, the 10 counts twice; the tie (5) counts for nothing
+        assert roll.successes == 4  # the 5 (equal) and the 6 count once, the 10 counts twice
         assert roll.succeeded is True
         assert roll.is_botch is False
     html = client.get(f"/sessions/{session_id}").get_data(as_text=True)
     assert 'class="dice fail">3<' in html
-    assert 'class="dice tie">5<' in html
-    assert html.count('class="dice success"') >= 2
+    assert 'class="dice success">5<' in html
+    assert html.count('class="dice success"') >= 3
 
 
 def test_session_shows_active_members_and_blocks_outsiders(client, app):

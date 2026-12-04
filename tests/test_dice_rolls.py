@@ -1,4 +1,4 @@
-"""Dice rolls: success/tie/failure per die, botches, damage, validation, presence and permissions."""
+"""Dice rolls: success/failure per die, botches, damage, validation, presence and permissions."""
 
 from datetime import datetime, timedelta
 
@@ -48,16 +48,16 @@ def live(app, table):
 
 # faces, difficulty, roll type -> successes, botch, succeeded
 ROLL_CASES = [
-    pytest.param([3, 5, 6, 10], 5, "standard", 3, False, True, id="red-yellow-green-and-a-double-ten"),
+    pytest.param([3, 5, 6, 10], 5, "standard", 4, False, True, id="red-equal-green-and-a-double-ten"),
     pytest.param([7, 8, 9], 6, "standard", 3, False, True, id="all-green"),
     pytest.param([10, 10], 1, "standard", 4, False, True, id="two-tens-count-four"),
     pytest.param([10], 1, "damage", 1, False, True, id="damage-ten-counts-once"),
-    pytest.param([10, 9], 9, "damage", 1, False, True, id="damage-ten-above-and-nine-ties"),
-    pytest.param([5, 5, 5], 5, "standard", 0, False, False, id="all-ties-are-no-successes"),
-    pytest.param([10, 10], 10, "standard", 0, False, False, id="difficulty-ten-cannot-be-beaten"),
+    pytest.param([10, 9], 9, "damage", 2, False, True, id="damage-ten-and-equal-nine-count-once-each"),
+    pytest.param([5, 5, 5], 5, "standard", 3, False, True, id="dice-equal-to-difficulty-are-successes"),
+    pytest.param([10, 10], 10, "standard", 4, False, True, id="difficulty-ten-is-met-by-tens"),
     pytest.param([2, 3, 4], 5, "standard", 0, False, False, id="all-red-no-ones-is-a-plain-failure"),
     pytest.param([1, 6], 6, "standard", 0, True, False, id="a-one-without-successes-is-a-botch"),
-    pytest.param([1, 1, 1], 1, "standard", 0, True, False, id="ones-tying-the-difficulty-still-botch"),
+    pytest.param([1, 1, 1], 1, "standard", 3, False, True, id="ones-meeting-difficulty-one-are-successes"),
     pytest.param([1, 7], 6, "standard", 1, False, True, id="a-one-with-a-success-is-not-a-botch"),
 ]
 

@@ -108,6 +108,7 @@ web_proj_2/
 │       └── assets/exalted_map.jpeg # Original map of Creation (Leaflet image overlay)
 ├── migrations/                  # Alembic initial schema (not used at runtime; app uses db.create_all())
 ├── instance/                    # Local SQLite database and log directory at runtime
+├── .github/workflows/tests.yml  # GitHub Actions: runs pytest on every push and pull request
 ├── tests/test_app.py            # Account, budget, permissions, dice, live feed and blueprint/url_for tests
 ├── pytest.ini                   # Ensures project root is on pytest's import path
 ├── config.py                    # Environment-based configuration
@@ -155,6 +156,8 @@ Python 3.10 or newer is recommended.
 
 If you change the models while the database is still disposable and do not need its contents, stop the app and delete `instance\exalted.db`; the next start will create a fresh database using the current models. `db.create_all()` creates missing tables but does not alter existing tables or columns.
 
+
+The tests also run automatically on GitHub Actions (`.github/workflows/tests.yml`) on every push and pull request; results appear in the repository's **Actions** tab.
 
 To run the automated tests, install the test dependency and execute pytest:
 
@@ -226,7 +229,7 @@ Open a campaign and select a session. The session page contains the date, sessio
 
 ### 6. Roll dice
 
-Choose a pool from 0 to 50 dice, a difficulty from 1 to 10, and either a standard or damage roll. The difficulty is the number each die is compared with: a die above it is a success (green), a die equal to it is a tie (yellow, no success) and a die below it is a failure (red). For a standard roll a success on a 10 counts as two; for damage, a 10 counts as one. A roll with at least one success succeeds. A botch is recorded when a roll has no successes and at least one die shows 1. Every roll is stored and displayed in the campaign or session history.
+Choose a pool from 0 to 50 dice, a difficulty from 1 to 10, and either a standard or damage roll. The difficulty is the number each die is compared with: a die equal to or above it is a success (green) and a die below it is a failure (red). For a standard roll a success on a 10 counts as two; for damage, a 10 counts as one. A roll with at least one success succeeds. A botch is recorded when a roll has no successes and at least one die shows 1. Every roll is stored and displayed in the campaign or session history.
 
 ## Complete route list
 
@@ -347,7 +350,7 @@ The tests live in `tests/` (`conftest.py` holds the shared fixtures, `helpers.py
 | File | Covers |
 |---|---|
 | `test_app.py` | smoke tests: registration, characters and point budgets, invitation flow, 403 for outsiders, live feed basics, pagination, blueprint/`url_for` checks |
-| `test_dice_rolls.py` | green/yellow/red dice vs. difficulty, double 10s, damage, botches, pool 0, input validation, presence and membership requirements, stored records and events |
+| `test_dice_rolls.py` | green/red dice vs. difficulty, double 10s, damage, botches, pool 0, input validation, presence and membership requirements, stored records and events |
 | `test_updates_feed.py` | `/campaigns/<id>/updates`: cursors, panel selection, per-session and per-campaign scoping, heartbeat, private notes, access control |
 | `test_note_permissions.py` | who can write, read, edit and delete notes (author, Storyteller, other players, outsiders, anonymous), visibility rules, validation, events |
 | `test_presence.py` | live-screen presence: heartbeat, expiry and reaping, leaving, active panel, per-session tracking, access control |
