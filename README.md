@@ -64,7 +64,7 @@ A Flask web application based on the group's original Exalted 1E website. It kee
 - Flask-Login
 - Flask-SQLAlchemy / SQLAlchemy (creates missing tables at startup)
 - SQLite by default; another SQLAlchemy-supported database can be configured with `DATABASE_URL`
-- python-dotenv for environment configuration; `LOG_LEVEL` controls logging, `TIMEZONE` controls displayed/entered local times, and production requires an explicitly configured `SECRET_KEY`
+- python-dotenv for environment configuration; `LOG_LEVEL` controls logging, `TIMEZONE` controls displayed/entered local times
 - Bootstrap 5, Leaflet, and the original custom CSS/JavaScript builder
 
 ## Application organization
@@ -106,10 +106,9 @@ web_proj_2/
 │       ├── js/session_notes.js  # Posts notes without a reload
 │       ├── js/map.js            # Leaflet markers and location popups
 │       └── assets/exalted_map.jpeg # Original map of Creation (Leaflet image overlay)
-├── migrations/                  # Alembic initial schema (not used at runtime; app uses db.create_all())
 ├── instance/                    # Local SQLite database and log directory at runtime
 ├── .github/workflows/tests.yml  # GitHub Actions: runs pytest on every push and pull request
-├── tests/test_app.py            # Account, budget, permissions, dice, live feed and blueprint/url_for tests
+├── tests/                       # pytest suite
 ├── pytest.ini                   # Ensures project root is on pytest's import path
 ├── config.py                    # Environment-based configuration
 ├── run.py                       # Local entry point and WSGI import target
@@ -137,15 +136,7 @@ Python 3.10 or newer is recommended.
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
-5. Create a local environment file and set a secret key:
-
-   ```powershell
-   Copy-Item .env.example .env
-   py -c "import secrets; print(secrets.token_hex(32))"
-   notepad .env
-   ```
-
-   Copy the random value printed by Python into `.env`, filling the empty `SECRET_KEY=` value. Keep `APP_ENV=development` for local testing; the default environment without an explicit setting is production and refuses to start without a secret key. Keep `SESSION_COOKIE_SECURE=false` for local HTTP testing. Keep `.env` private; it is excluded from Git by `.gitignore`.
+5. Optional: `Copy-Item .env.example .env` and edit it to change `LOG_LEVEL`, `TIMEZONE` or `DATABASE_URL`. Nothing is required: the defaults work, including the cookie signing key (this site is meant for a handful of friends).
 6. Start the application. The app creates any missing database tables automatically on startup; no migration command is required. The SQLite database is created at `instance/exalted.db`.
 
    ```powershell
@@ -181,15 +172,7 @@ Run these commands from the extracted project directory. If `python3 -m venv` is
    python -m pip install -r requirements-dev.txt
    ```
 
-2. Create `.env` only if it does not already exist, generate a secret, and edit the file:
-
-   ```bash
-   cp .env.example .env
-   python -c "import secrets; print(secrets.token_hex(32))"
-   nano .env
-   ```
-
-   Put the generated value after `SECRET_KEY=`. Keep `APP_ENV=development`, `LOG_LEVEL=DEBUG`, `TIMEZONE=America/Sao_Paulo`, and `SESSION_COOKIE_SECURE=false` for local HTTP testing. Do not overwrite an existing `.env` or its secret key.
+2. Optional: `cp .env.example .env` and edit it to change `LOG_LEVEL`, `TIMEZONE` or `DATABASE_URL`. The defaults work as they are.
 3. Run the automated tests, then start the application:
 
    ```bash
@@ -295,11 +278,10 @@ The application registers 37 application routes (plus Flask's static-file route)
    source .venv/bin/activate
    pip install -r requirements.txt
    cp .env.example .env
-   # Edit .env: set SECRET_KEY, APP_ENV=production, LOG_LEVEL=INFO,
-   # TIMEZONE=America/Sao_Paulo, SESSION_COOKIE_SECURE=true
+   # Edit .env: LOG_LEVEL=INFO, TIMEZONE=America/Sao_Paulo, SESSION_COOKIE_SECURE=true
    ```
 
-3. Edit `.env` and set a long, random `SECRET_KEY`. Set `SESSION_COOKIE_SECURE=true` on the HTTPS PythonAnywhere deployment. Ensure the `instance/` directory is writable by the PythonAnywhere account. The default SQLite database will be located there.
+3. Edit `.env` (optional). Set `SESSION_COOKIE_SECURE=true` on the HTTPS PythonAnywhere deployment. Ensure the `instance/` directory is writable by the PythonAnywhere account. The default SQLite database will be located there.
 4. In the PythonAnywhere **Web** tab, create a Flask web app using the Python version matching the virtual environment.
 5. Set the virtualenv path to the repository's `.venv` directory.
 6. Edit the WSGI configuration file and point it to the cloned repository. Example (replace the username and directory):
@@ -349,7 +331,7 @@ The tests live in `tests/` (`conftest.py` holds the shared fixtures, `helpers.py
 
 | File | Covers |
 |---|---|
-| `test_app.py` | smoke tests: registration, characters and point budgets, invitation flow, 403 for outsiders, live feed basics, pagination, blueprint/`url_for` checks |
+| `test_app.py` | smoke tests: registration, characters and point budgets, invitation flow, 403 for outsiders, roster feed, roll pagination, blueprint/`url_for` checks |
 | `test_dice_rolls.py` | green/red dice vs. difficulty, double 10s, damage, botches, pool 0, input validation, presence and membership requirements, stored records and events |
 | `test_updates_feed.py` | `/campaigns/<id>/updates`: cursors, panel selection, per-session and per-campaign scoping, heartbeat, private notes, access control |
 | `test_note_permissions.py` | who can write, read, edit and delete notes (author, Storyteller, other players, outsiders, anonymous), visibility rules, validation, events |

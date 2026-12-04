@@ -28,7 +28,4 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Run tests
-        env:
-          SECRET_KEY: ci-test-secret
-          APP_ENV: development
         run: python -m pytest -v

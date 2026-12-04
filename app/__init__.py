@@ -2,7 +2,6 @@
 
 import logging
 import os
-import secrets
 from datetime import timezone
 from zoneinfo import ZoneInfo
 from logging.handlers import RotatingFileHandler
@@ -19,13 +18,6 @@ def create_app(test_config=None):
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
-    if not app.config.get("SECRET_KEY"):
-        if app.config.get("APP_ENV") == "production" and not app.testing:
-            raise RuntimeError("SECRET_KEY must be configured in production; refusing to start with an insecure fallback.")
-        app.config["SECRET_KEY"] = secrets.token_hex(32)
-        import warnings
-        warnings.warn("SECRET_KEY is unset; generated an ephemeral development key.", RuntimeWarning)
-
 
     os.makedirs(app.instance_path, exist_ok=True)
     log_directory = os.path.join(app.instance_path, "logs")

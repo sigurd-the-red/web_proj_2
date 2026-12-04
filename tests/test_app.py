@@ -1,20 +1,11 @@
-"""Smoke tests for the main account, character, and campaign workflows."""
+"""Smoke tests for accounts, characters, campaigns, the live feed, roll pages and the URL wiring.
+
+Dice, presence, notes, the feed and login have their own files; shared helpers are in helpers.py.
+"""
 
 from app.extensions import db
-from app.models import Campaign, CampaignMembership, Character, RollRecord, SessionPresence, SessionRecord, User
-
-
-def register(client, username="solara", email="solara@example.com"):
-    return client.post(
-        "/register",
-        data={
-            "username": username,
-            "email": email,
-            "password": "radiant-password",
-            "confirm_password": "radiant-password",
-        },
-        follow_redirects=True,
-    )
+from app.models import Campaign, CampaignMembership, Character, RollRecord, User
+from helpers import PASSWORD, invite_code, make_session, register
 
 
 def test_public_pages_load(client):
@@ -24,14 +15,14 @@ def test_public_pages_load(client):
 
 
 def test_registration_and_dashboard(client):
-    response = register(client)
+    response = register(client, "solara")
     assert response.status_code == 200
     assert b"Welcome" in response.data or b"dashboard" in response.data.lower()
     assert client.get("/dashboard").status_code == 200
 
 
 def test_campaign_form_and_character_list_templates_load(client):
-    register(client)
+    register(client, "solara")
     campaign_form = client.get("/campaigns/new")
     character_list = client.get("/characters")
 
@@ -39,20 +30,8 @@ def test_campaign_form_and_character_list_templates_load(client):
     assert character_list.status_code == 200
 
 
-def test_login_logout(client):
-    register(client)
-    client.post("/logout", follow_redirects=True)
-    response = client.post(
-        "/login",
-        data={"identity": "solara", "password": "radiant-password"},
-        follow_redirects=True,
-    )
-    assert response.status_code == 200
-    assert client.get("/dashboard").status_code == 200
-
-
 def test_owner_can_create_campaign_and_character(client, app):
-    register(client)
+    register(client, "solara")
     campaign_response = client.post(
         "/campaigns/new",
         data={"name": "The Sunless Throne", "setting_location": "The Imperial City", "description": "A test chronicle."},
@@ -85,7 +64,7 @@ def test_owner_can_create_campaign_and_character(client, app):
 
 
 def test_invitation_code_join_flow(client, app):
-    register(client, "storyteller", "storyteller@example.com")
+    register(client, "storyteller")
     client.post(
         "/campaigns/new",
         data={"name": "The East Burns", "setting_location": "The East", "description": "A campaign."},
@@ -94,7 +73,7 @@ def test_invitation_code_join_flow(client, app):
         campaign = Campaign.query.filter_by(name="The East Burns").one()
         invite_code = campaign.invite_code
     client.post("/logout")
-    register(client, "player", "player@example.com")
+    register(client, "player")
     response = client.post(
         "/campaigns/join",
         data={"invite_code": invite_code, "character_id": "0"},
@@ -122,7 +101,7 @@ def valid_character_payload(name="Budget Test"):
 
 
 def test_character_attribute_budget_is_rejected(client, app):
-    register(client)
+    register(client, "solara")
     payload = valid_character_payload("Over-budget")
     payload["strength"] = "5"
     payload["dexterity"] = "5"
@@ -135,101 +114,20 @@ def test_character_attribute_budget_is_rejected(client, app):
 
 
 def test_non_member_gets_403_for_campaign(client, app):
-    register(client, "owner", "owner@example.com")
+    register(client, "owner")
     client.post("/campaigns/new", data={"name": "Private chronicle", "setting_location": "Creation"})
     with app.app_context():
         campaign = Campaign.query.filter_by(name="Private chronicle").one()
         campaign_id = campaign.id
     client.post("/logout")
-    register(client, "outsider", "outsider@example.com")
+    register(client, "outsider")
     response = client.get(f"/campaigns/{campaign_id}")
     assert response.status_code == 403
     assert b"Forbidden" in response.data
 
 
-def _make_session(client, app, name):
-    client.post("/campaigns/new", data={"name": name, "setting_location": "Creation"})
-    with app.app_context():
-        campaign_id = Campaign.query.filter_by(name=name).one().id
-    client.post(f"/campaigns/{campaign_id}/sessions/new", data={"title": "Opening"})
-    with app.app_context():
-        session_id = SessionRecord.query.filter_by(campaign_id=campaign_id).one().id
-    return campaign_id, session_id
-
-
-def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
-    register(client, "roller", "roller@example.com")
-    _campaign_id, session_id = _make_session(client, app, "Dice chronicle")
-    import app.realtime as realtime
-    # Rolling before joining the Session screen is refused.
-    assert client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "standard"}).status_code == 403
-    assert client.get(f"/sessions/{session_id}/live").status_code == 200
-    values = iter([0, 4])  # d10 results 1 and 5 vs difficulty 6: both below => no successes, and a 1 => botch
-    monkeypatch.setattr(realtime.secrets, "randbelow", lambda _n: next(values))
-    assert client.post(f"/sessions/{session_id}/roll", data={"pool": 2, "difficulty": 6, "roll_type": "standard"}).status_code == 200
-    with app.app_context():
-        botch = RollRecord.query.order_by(RollRecord.id.desc()).first()
-        assert botch.is_botch is True
-        assert botch.successes == 0
-        assert botch.session_id == session_id
-    values = iter([9])  # a 10 on a damage roll is one success
-    monkeypatch.setattr(realtime.secrets, "randbelow", lambda _n: next(values))
-    client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "damage"})
-    with app.app_context():
-        damage = RollRecord.query.order_by(RollRecord.id.desc()).first()
-        assert damage.dice == [10]
-        assert damage.successes == 1
-        assert damage.is_botch is False
-
-
-def test_dice_at_or_above_difficulty_are_green_below_red(monkeypatch, client, app):
-    register(client, "colorist", "colorist@example.com")
-    _campaign_id, session_id = _make_session(client, app, "Color chronicle")
-    import app.realtime as realtime
-    assert client.get(f"/sessions/{session_id}/live").status_code == 200
-    values = iter([2, 4, 5, 9])  # d10 results 3, 5, 6, 10 vs difficulty 5
-    monkeypatch.setattr(realtime.secrets, "randbelow", lambda _n: next(values))
-    response = client.post(f"/sessions/{session_id}/roll", data={"pool": 4, "difficulty": 5, "roll_type": "standard"})
-    assert response.status_code == 200
-    with app.app_context():
-        roll = RollRecord.query.order_by(RollRecord.id.desc()).first()
-        assert roll.dice == [3, 5, 6, 10]
-        assert roll.successes == 4  # the 5 (equal) and the 6 count once, the 10 counts twice
-        assert roll.succeeded is True
-        assert roll.is_botch is False
-    html = client.get(f"/sessions/{session_id}").get_data(as_text=True)
-    assert 'class="dice fail">3<' in html
-    assert 'class="dice success">5<' in html
-    assert html.count('class="dice success"') >= 3
-
-
-def test_session_shows_active_members_and_blocks_outsiders(client, app):
-    register(client, "teller", "teller@example.com")
-    campaign_id, session_id = _make_session(client, app, "Live chronicle")
-    with app.app_context():
-        code = Campaign.query.get(campaign_id).invite_code
-    client.get(f"/sessions/{session_id}/live")
-    client.post("/logout")
-    register(client, "player", "player@example.com")
-    client.post("/campaigns/join", data={"invite_code": code, "character_id": 0})
-    client.get(f"/sessions/{session_id}/live")
-    feed = client.get(
-        f"/campaigns/{campaign_id}/updates",
-        query_string={"panels": "active", "session": session_id, "after": 0, "heartbeat": 1},
-    ).get_json()
-    assert feed["counts"]["active"] == 2
-    assert "teller" in feed["panels"]["active"] and "player (you)" in feed["panels"]["active"]
-    client.post(f"/sessions/{session_id}/live/leave")
-    with app.app_context():
-        assert SessionPresence.query.filter_by(session_id=session_id).count() == 1  # only the Storyteller remains
-    client.post("/logout")
-    register(client, "outsider", "outsider@example.com")
-    assert client.get(f"/sessions/{session_id}/live").status_code == 403
-    assert client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "standard"}).status_code == 403
-
-
 def test_character_player_name_is_always_the_logged_in_user(client, app):
-    register(client, "solara", "solara@example.com")
+    register(client, "solara")
     payload = valid_character_payload("Forged Name")
     payload["player_name"] = "someone else"  # a tampered request must be ignored
     assert client.post("/characters/new", data=payload).status_code == 302
@@ -248,10 +146,9 @@ def test_character_player_name_is_always_the_logged_in_user(client, app):
 
 
 def test_updates_feed_reports_rolls_notes_and_roster(client, app):
-    register(client, "teller", "teller@example.com")
-    campaign_id, session_id = _make_session(client, app, "Feed chronicle")
-    with app.app_context():
-        code = Campaign.query.get(campaign_id).invite_code
+    register(client, "teller")
+    campaign_id, session_id = make_session(client, app, "Feed chronicle")
+    code = invite_code(app, campaign_id)
     feed_url = f"/campaigns/{campaign_id}/updates"
     scope = {"panels": "roster,rolls,notes", "session": session_id}
 
@@ -287,10 +184,10 @@ def test_updates_feed_reports_rolls_notes_and_roster(client, app):
 
     # A player joining the campaign refreshes the roster for the storyteller.
     client.post("/logout")
-    register(client, "player", "player@example.com")
+    register(client, "player")
     client.post("/campaigns/join", data={"invite_code": code, "character_id": 0})
     client.post("/logout")
-    client.post("/login", data={"identity": "teller", "password": "radiant-password"})
+    client.post("/login", data={"identity": "teller", "password": PASSWORD})
     feed = client.get(feed_url, query_string={**scope, "after": cursor}).get_json()
     assert "player" in feed["panels"]["roster"]
     assert feed["counts"]["roster"] == 2
@@ -304,46 +201,9 @@ def test_updates_feed_reports_rolls_notes_and_roster(client, app):
     assert feed["counts"]["roster"] == 1
 
 
-def test_private_notes_stay_private_in_the_feed(client, app):
-    register(client, "teller", "teller@example.com")
-    campaign_id, session_id = _make_session(client, app, "Secret chronicle")
-    with app.app_context():
-        code = Campaign.query.get(campaign_id).invite_code
-    client.post(f"/sessions/{session_id}", data={"content": "Only the GM knows.", "visibility": "gm"})
-    client.post("/logout")
-    register(client, "player", "player@example.com")
-    client.post("/campaigns/join", data={"invite_code": code, "character_id": 0})
-    feed = client.get(
-        f"/campaigns/{campaign_id}/updates", query_string={"panels": "notes", "session": session_id, "after": 0}
-    ).get_json()
-    assert "Only the GM knows." not in feed["panels"].get("notes", "")
-
-
-def test_leaving_the_session_screen_is_published(client, app):
-    register(client, "teller", "teller@example.com")
-    campaign_id, session_id = _make_session(client, app, "Leaving chronicle")
-    client.get(f"/sessions/{session_id}/live")
-    cursor = client.get(
-        f"/campaigns/{campaign_id}/updates", query_string={"panels": "active", "session": session_id}
-    ).get_json()["cursor"]
-    client.post(f"/sessions/{session_id}/live/leave")
-    feed = client.get(
-        f"/campaigns/{campaign_id}/updates", query_string={"panels": "active", "session": session_id, "after": cursor}
-    ).get_json()
-    assert feed["counts"]["active"] == 0
-
-
-def test_updates_feed_requires_membership(client, app):
-    register(client, "teller", "teller@example.com")
-    campaign_id, _session_id = _make_session(client, app, "Closed chronicle")
-    client.post("/logout")
-    register(client, "outsider", "outsider@example.com")
-    assert client.get(f"/campaigns/{campaign_id}/updates", query_string={"panels": "roster"}).status_code == 403
-
-
 def test_roll_history_is_paginated(client, app):
-    register(client, "pager", "pager@example.com")
-    campaign_id, session_id = _make_session(client, app, "Paged chronicle")
+    register(client, "pager")
+    campaign_id, session_id = make_session(client, app, "Paged chronicle")
     with app.app_context():
         for _ in range(45):
             db.session.add(
@@ -397,11 +257,10 @@ def test_every_url_for_in_templates_and_code_resolves_to_a_real_endpoint(app):
     pattern = re.compile(r"""url_for\(\s*['"]([\w.]+)['"]""")
     found = {}
     for path in [*root.rglob("*.html"), *root.rglob("*.py")]:
-        for name in pattern.findall(path.read_text()):
+        for name in pattern.findall(path.read_text(encoding="utf-8")):
             found.setdefault(name, path.name)
     missing = {name: where for name, where in found.items() if name not in endpoints}
     assert not missing, f"url_for() points to unknown endpoints: {missing}"
-    assert not [name for name in found if name.startswith("main.") and name not in endpoints]
 
 
 def test_login_required_redirects_to_the_auth_login_page(client):

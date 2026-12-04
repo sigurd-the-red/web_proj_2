@@ -171,7 +171,6 @@ def test_login_form_rejects_posts_without_a_csrf_token():
             "TESTING": True,
             "WTF_CSRF_ENABLED": True,
             "SQLALCHEMY_DATABASE_URI": "sqlite://",
-            "SECRET_KEY": "csrf-test-secret",
         }
     )
     response = strict.test_client().post("/login", data={"identity": "solara", "password": PASSWORD})
