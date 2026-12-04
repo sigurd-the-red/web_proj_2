@@ -226,7 +226,7 @@ Open a campaign and select a session. The session page contains the date, sessio
 
 ### 6. Roll dice
 
-Choose a pool from 0 to 50 dice, a difficulty from 1 to 10, and either a standard or damage roll. For a standard roll, every 7–9 is one success and each 10 is two. For damage, a 10 counts as one success. A botch is recorded when a roll has no successes and at least one die shows 1. Every roll is stored and displayed in the campaign or session history.
+Choose a pool from 0 to 50 dice, a difficulty from 1 to 10, and either a standard or damage roll. The difficulty is the number each die is compared with: a die above it is a success (green), a die equal to it is a tie (yellow, no success) and a die below it is a failure (red). For a standard roll a success on a 10 counts as two; for damage, a 10 counts as one. A roll with at least one success succeeds. A botch is recorded when a roll has no successes and at least one die shows 1. Every roll is stored and displayed in the campaign or session history.
 
 ## Complete route list
 
@@ -342,7 +342,16 @@ Pages poll every 3 s (live screen, which doubles as the presence heartbeat) or 4
   pytest -q
   ```
 
-The tests cover application initialization, account registration/login, character persistence, campaign creation, invitation-based membership, invalid Attribute point budgets, forbidden access to another campaign, botches, damage-roll 10s, the locked Player name, and the live change feed (rolls, notes, roster, presence, note privacy and membership checks).
+The tests live in `tests/` (`conftest.py` holds the shared fixtures, `helpers.py` the shared helper functions):
+
+| File | Covers |
+|---|---|
+| `test_app.py` | smoke tests: registration, characters and point budgets, invitation flow, 403 for outsiders, live feed basics, pagination, blueprint/`url_for` checks |
+| `test_dice_rolls.py` | green/yellow/red dice vs. difficulty, double 10s, damage, botches, pool 0, input validation, presence and membership requirements, stored records and events |
+| `test_updates_feed.py` | `/campaigns/<id>/updates`: cursors, panel selection, per-session and per-campaign scoping, heartbeat, private notes, access control |
+| `test_note_permissions.py` | who can write, read, edit and delete notes (author, Storyteller, other players, outsiders, anonymous), visibility rules, validation, events |
+| `test_presence.py` | live-screen presence: heartbeat, expiry and reaping, leaving, active panel, per-session tracking, access control |
+| `test_login.py` | invalid credentials, validation, logging without passwords, safe `next` redirects, logout, CSRF |
 
 ## Notes and limitations
 
@@ -359,7 +368,7 @@ The tests cover application initialization, account registration/login, characte
 4. **Entrar em campanha:** outro usuário informa o código em `Join campaign`. Pode selecionar um personagem próprio ou fazer isso posteriormente na página da campanha.
 5. **Gerenciar campanha:** o Storyteller pode editar a campanha, administrar o roster, remover jogadores, cadastrar/editar/excluir NPCs e criar/editar/excluir sessões.
 6. **Participar de sessões:** participantes podem consultar sessões e registrar notas para o grupo. O Storyteller também pode registrar notas privadas. Autores podem editar/excluir suas próprias notas.
-7. **Rolar dados:** informe o tamanho da parada, a dificuldade e o tipo de rolagem. Os resultados são armazenados no histórico da campanha ou sessão. Em rolagens normais, 7–9 vale um sucesso e 10 vale dois; em dano, 10 vale um. Uma rolagem sem sucessos que contenha ao menos um 1 é um botch.
+7. **Rolar dados:** informe o tamanho da parada, a dificuldade e o tipo de rolagem. Os resultados são armazenados no histórico da campanha ou sessão. A dificuldade é comparada com cada dado: acima dela é sucesso (verde), igual é empate (amarelo, sem sucesso) e abaixo é falha (vermelho). Em rolagens normais, um 10 acima da dificuldade vale dois sucessos; em dano, vale um. Uma rolagem sem sucessos que contenha ao menos um 1 é um botch.
 8. **Horários:** datas e horas são inseridas/exibidas no fuso configurado em `TIMEZONE` (por padrão, `America/Sao_Paulo`); timestamps de auditoria são armazenados em UTC.
 
 ## Screenshots

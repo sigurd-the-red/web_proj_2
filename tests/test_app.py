@@ -1,32 +1,7 @@
 """Smoke tests for the main account, character, and campaign workflows."""
 
-import pytest
-
-from app import create_app
 from app.extensions import db
-from app.models import Campaign, CampaignMembership, Character, RollRecord, SessionNote, SessionPresence, SessionRecord, User
-
-
-@pytest.fixture()
-def app():
-    application = create_app(
-        {
-            "TESTING": True,
-            "WTF_CSRF_ENABLED": False,
-            "SQLALCHEMY_DATABASE_URI": "sqlite://",
-            "SECRET_KEY": "test-secret",
-        }
-    )
-    with application.app_context():
-        db.create_all()
-        yield application
-        db.session.remove()
-        db.drop_all()
-
-
-@pytest.fixture()
-def client(app):
-    return app.test_client()
+from app.models import Campaign, CampaignMembership, Character, RollRecord, SessionPresence, SessionRecord, User
 
 
 def register(client, username="solara", email="solara@example.com"):
@@ -189,9 +164,9 @@ def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
     # Rolling before joining the Session screen is refused.
     assert client.post(f"/sessions/{session_id}/roll", data={"pool": 1, "difficulty": 1, "roll_type": "standard"}).status_code == 403
     assert client.get(f"/sessions/{session_id}/live").status_code == 200
-    values = iter([0, 5])  # d10 results 1 and 6: no successes and at least one 1 => botch
+    values = iter([0, 5])  # d10 results 1 and 6 vs difficulty 6: below and equal => no successes, and a 1 => botch
     monkeypatch.setattr(realtime.secrets, "randbelow", lambda _n: next(values))
-    assert client.post(f"/sessions/{session_id}/roll", data={"pool": 2, "difficulty": 1, "roll_type": "standard"}).status_code == 200
+    assert client.post(f"/sessions/{session_id}/roll", data={"pool": 2, "difficulty": 6, "roll_type": "standard"}).status_code == 200
     with app.app_context():
         botch = RollRecord.query.order_by(RollRecord.id.desc()).first()
         assert botch.is_botch is True
@@ -205,6 +180,27 @@ def test_botch_and_damage_tens_count_as_one(monkeypatch, client, app):
         assert damage.dice == [10]
         assert damage.successes == 1
         assert damage.is_botch is False
+
+
+def test_dice_above_difficulty_are_green_equal_yellow_below_red(monkeypatch, client, app):
+    register(client, "colorist", "colorist@example.com")
+    _campaign_id, session_id = _make_session(client, app, "Color chronicle")
+    import app.realtime as realtime
+    assert client.get(f"/sessions/{session_id}/live").status_code == 200
+    values = iter([2, 4, 5, 9])  # d10 results 3, 5, 6, 10 vs difficulty 5
+    monkeypatch.setattr(realtime.secrets, "randbelow", lambda _n: next(values))
+    response = client.post(f"/sessions/{session_id}/roll", data={"pool": 4, "difficulty": 5, "roll_type": "standard"})
+    assert response.status_code == 200
+    with app.app_context():
+        roll = RollRecord.query.order_by(RollRecord.id.desc()).first()
+        assert roll.dice == [3, 5, 6, 10]
+        assert roll.successes == 3  # the 6 counts once, the 10 counts twice; the tie (5) counts for nothing
+        assert roll.succeeded is True
+        assert roll.is_botch is False
+    html = client.get(f"/sessions/{session_id}").get_data(as_text=True)
+    assert 'class="dice fail">3<' in html
+    assert 'class="dice tie">5<' in html
+    assert html.count('class="dice success"') >= 2
 
 
 def test_session_shows_active_members_and_blocks_outsiders(client, app):
@@ -376,7 +372,7 @@ def test_roll_history_is_paginated(client, app):
     assert 'data-page="1"' in client.get(feed_url, query_string={**scope, "rolls_page": 1}).get_json()["panels"]["rolls"]
 
 
-def test_roll_historypage_window():
+def test_roll_history_page_window():
     from app.realtime import page_window
 
     assert page_window(1, 1) == [1]

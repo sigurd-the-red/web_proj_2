@@ -17,14 +17,18 @@ from .models import RollRecord, SessionPresence, User, utcnow
 
 
 def perform_roll(form, campaign, session_record=None):
-    """Roll d10s using the success and botch rules documented on the supplied mechanics page."""
+    """Roll d10s; ``difficulty`` is the number each die is compared with.
+
+    A die above the difficulty is a success (green), equal to it is a tie (yellow) and
+    below it is a failure (red). Only dice above the difficulty count as successes.
+    """
     pool = form.pool.data
     difficulty = form.difficulty.data
     roll_type = form.roll_type.data
     dice = [secrets.randbelow(10) + 1 for _ in range(pool)]
-    successes = sum(1 if die == 10 and roll_type == "damage" else 2 if die == 10 else 1 for die in dice if die >= 7)
+    successes = sum(1 if die == 10 and roll_type == "damage" else 2 if die == 10 else 1 for die in dice if die > difficulty)
     is_botch = successes == 0 and 1 in dice
-    succeeded = successes >= difficulty
+    succeeded = successes > 0
     record = RollRecord(
         campaign=campaign,
         session=session_record,
