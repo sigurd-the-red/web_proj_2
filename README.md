@@ -199,7 +199,28 @@ Os arquivos com prefixo `ch_` (em `characters/`) e `cm_` (em `campaigns/`) são 
 ---
  
 ## 3. Guia do usuário
- 
+### Usando a aplicação
+
+**1. Acessar o site.** Para começar a utilizar a aplicação, acesse [https://gustavteixeira.pythonanywhere.com/](https://gustavteixeira.pythonanywhere.com/). Na página inicial, você poderá consultar as páginas públicas ou criar uma conta para acessar as funcionalidades da aplicação.
+
+**2. Criar uma conta.** Na página inicial, clique em "Join the Chronicle" e informe nome de usuário (3 a 40 caracteres), e-mail e senha (mínimo de 8 caracteres) duas vezes. Ao concluir, você já entra logado e vai para o seu painel. Nas próximas vezes, entre em "Sign in" com nome de usuário ou e-mail; a opção "Remember me" mantém o login. Para sair, use o botão de logout da barra de navegação.
+
+**3. Páginas públicas.** Sem precisar de conta, o menu oferece Lore (a história de Exalted), Mechanics (as regras básicas: Narrador e jogadores, criação de personagem, cenas, paradas de d10, sucessos, botches, Força de Vontade, Virtudes e stunts) e Map (o mapa de Creation, com marcadores clicáveis para Imperial City, Gem, The Lap, Paragon, Chiaroscuro, Nexus e Lookshy).
+
+**4. Criar um personagem Solar.** Abra "Characters" e escolha "Create Solar". Informe o nome do personagem, a Caste (Dawn, Zenith, Twilight, Night ou Eclipse), o conceito, a Nature e a Anima. O campo Player aparece travado com o nome da sua conta e não pode ser alterado. Distribua os pontos de atributos: as categorias Físico, Social e Mental recebem prioridades de 8, 6 e 4 pontos, cada uma usada uma única vez, e cada atributo vai de 1 a 5. As cinco habilidades favorecidas pela Caste começam com um ponto e você pode distribuir até 20 pontos adicionais, com cada habilidade entre 0 e 5. Preencha também especialidades, Virtudes (1 a 5), Força de Vontade (1 a 10), Essência (1 a 5), motes e antecedentes. O navegador mostra os pontos gastos em tempo real, mas o servidor confere tudo de novo ao salvar, então valores fora das regras são recusados. Na lista de personagens você pode abrir, editar ou excluir cada ficha.
+
+**5. Criar uma campanha como Narrador.** Abra "Campaigns", escolha criar campanha e informe o nome, o local inicial e a premissa. Quem cria a campanha vira o Narrador e recebe um código de convite único, exibido na página da campanha; compartilhe esse código com os jogadores. O Narrador pode editar ou excluir a campanha, cadastrar, editar e excluir NPCs, remover jogadores e criar, editar, excluir e marcar sessões como planejadas ou concluídas.
+
+**6. Entrar numa campanha como jogador.** Em "Campaigns", digite o código de convite e, se quiser, escolha um dos seus personagens (também é possível entrar sem personagem e escolher depois, na página da campanha). A campanha passa a aparecer na sua lista e no painel. Você pode trocar o personagem da campanha quando quiser e sair da campanha a qualquer momento. O Narrador consegue ver, somente para leitura, a ficha do personagem que você atribuiu à campanha dele; fora isso, suas fichas são privadas.
+
+**7. Sessões e notas.** Dentro de uma campanha, abra uma sessão para ver data, resumo, notas e histórico de rolagens. Qualquer participante pode escrever notas visíveis ao grupo; o autor pode editar e excluir as suas. O Narrador também pode marcar uma nota como "Storyteller only" (visível só para ele) e pode editar ou excluir qualquer nota.
+
+**8. Tela ao vivo e rolagem de dados.** Na sessão, entre na tela ao vivo ("Join Session"). Ali aparece a lista de quem está presente naquele momento (quem fecha a página ou perde a conexão some da lista depois de cerca de 30 segundos) e o rolador de dados. Somente quem está na tela ao vivo pode rolar. Informe a quantidade de dados (0 a 50 dados), a dificuldade (1 a 10) e o tipo de rolagem, padrão ou dano. Cada dado é um d10 comparado com a dificuldade: dado igual ou acima dela é sucesso (verde) e abaixo é falha (vermelho). Na rolagem padrão, um 10 vale dois sucessos; na de dano, vale um. Se não houver nenhum sucesso e ao menos um dado mostrar 1, a rolagem é um botch. Todas as rolagens ficam salvas e aparecem no histórico da sessão, 20 por página.
+
+**9. Atualizações sem recarregar.** O grupo (roster) da campanha, as notas, o histórico de rolagens e a lista de presentes se atualizam sozinhos quando alguém rola dados, escreve ou edita uma nota, entra, sai ou é removido da campanha, ou abre ou fecha a tela ao vivo. A página consulta o servidor a cada 3 a 5 segundos e pausa isso quando a aba está oculta.
+
+**10. Horários.** Datas e horas das sessões são digitadas e exibidas no fuso configurado em `TIMEZONE` (padrão `America/Sao_Paulo`); internamente tudo é guardado em UTC.
+
 ### Instalação e execução local
  
 Requer Python 3.10 ou mais novo.
@@ -233,26 +254,6 @@ python -m pytest -q
 ```
  
 Se o banco local estiver descartável e os models forem alterados, apague `instance/exalted.db`; um banco novo será criado na próxima execução (`db.create_all()` não altera tabelas já existentes).
- 
-### Usando a aplicação
- 
-**1. Criar uma conta.** Na página inicial, clique em "Join the Chronicle" e informe nome de usuário (3 a 40 caracteres), e-mail e senha (mínimo de 8 caracteres) duas vezes. Ao concluir, você já entra logado e vai para o seu painel. Nas próximas vezes, entre em "Sign in" com nome de usuário ou e-mail; a opção "Remember me" mantém o login. Para sair, use o botão de logout da barra de navegação.
- 
-**2. Páginas públicas.** Sem precisar de conta, o menu oferece Lore (a história de Exalted), Mechanics (as regras básicas: Narrador e jogadores, criação de personagem, cenas, paradas de d10, sucessos, botches, Força de Vontade, Virtudes e stunts) e Map (o mapa de Creation, com marcadores clicáveis para Imperial City, Gem, The Lap, Paragon, Chiaroscuro, Nexus e Lookshy).
- 
-**3. Criar um personagem Solar.** Abra "Characters" e escolha "Create Solar". Informe o nome do personagem, a Caste (Dawn, Zenith, Twilight, Night ou Eclipse), o conceito, a Nature e a Anima. O campo Player aparece travado com o nome da sua conta e não pode ser alterado. Distribua os pontos de atributos: as categorias Físico, Social e Mental recebem prioridades de 8, 6 e 4 pontos, cada uma usada uma única vez, e cada atributo vai de 1 a 5. As cinco habilidades favorecidas pela Caste começam com um ponto e você pode distribuir até 20 pontos adicionais, com cada habilidade entre 0 e 5. Preencha também especialidades, Virtudes (1 a 5), Força de Vontade (1 a 10), Essência (1 a 5), motes e antecedentes. O navegador mostra os pontos gastos em tempo real, mas o servidor confere tudo de novo ao salvar, então valores fora das regras são recusados. Na lista de personagens você pode abrir, editar ou excluir cada ficha.
- 
-**4. Criar uma campanha como Narrador.** Abra "Campaigns", escolha criar campanha e informe o nome, o local inicial e a premissa. Quem cria a campanha vira o Narrador e recebe um código de convite único, exibido na página da campanha; compartilhe esse código com os jogadores. O Narrador pode editar ou excluir a campanha, cadastrar, editar e excluir NPCs, remover jogadores e criar, editar, excluir e marcar sessões como planejadas ou concluídas.
- 
-**5. Entrar numa campanha como jogador.** Em "Campaigns", digite o código de convite e, se quiser, escolha um dos seus personagens (também é possível entrar sem personagem e escolher depois, na página da campanha). A campanha passa a aparecer na sua lista e no painel. Você pode trocar o personagem da campanha quando quiser e sair da campanha a qualquer momento. O Narrador consegue ver, somente para leitura, a ficha do personagem que você atribuiu à campanha dele; fora isso, suas fichas são privadas.
- 
-**6. Sessões e notas.** Dentro de uma campanha, abra uma sessão para ver data, resumo, notas e histórico de rolagens. Qualquer participante pode escrever notas visíveis ao grupo; o autor pode editar e excluir as suas. O Narrador também pode marcar uma nota como "Storyteller only" (visível só para ele) e pode editar ou excluir qualquer nota.
- 
-**7. Tela ao vivo e rolagem de dados.** Na sessão, entre na tela ao vivo ("Join Session"). Ali aparece a lista de quem está presente naquele momento (quem fecha a página ou perde a conexão some da lista depois de cerca de 30 segundos) e o rolador de dados. Somente quem está na tela ao vivo pode rolar. Informe o quantidade de dados (0 a 50 dados), a dificuldade (1 a 10) e o tipo de rolagem, padrão ou dano. Cada dado é um d10 comparado com a dificuldade: dado igual ou acima dela é sucesso (verde) e abaixo é falha (vermelho). Na rolagem padrão, um 10 vale dois sucessos; na de dano, vale um. Se não houver nenhum sucesso e ao menos um dado mostrar 1, a rolagem é um botch. Todas as rolagens ficam salvas e aparecem no histórico da sessão, 20 por página.
- 
-**8. Atualizações sem recarregar.** O grupo (roster) da campanha, as notas, o histórico de rolagens e a lista de presentes se atualizam sozinhos quando alguém rola dados, escreve ou edita uma nota, entra, sai ou é removido da campanha, ou abre ou fecha a tela ao vivo. A página consulta o servidor a cada 3 a 5 segundos e pausa isso quando a aba está oculta.
- 
-**9. Horários.** Datas e horas das sessões são digitadas e exibidas no fuso configurado em `TIMEZONE` (padrão `America/Sao_Paulo`); internamente tudo é guardado em UTC.
  
 ### Rotas da aplicação
  
