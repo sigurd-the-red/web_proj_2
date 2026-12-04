@@ -3,22 +3,16 @@
 A Flask web application based on the group's original Exalted 1E website. It keeps the original dark, gold-accented visual language and the supplied lore, mechanics, Solar character-builder categories, and Creation map locations, while adding accounts, persisted character sheets, campaigns, Storyteller tools, session records, notes, NPCs, and a d10 roller.
 
 ## Group and contribution division
+Nome do grupo: Exalted
 
-- **Group name:** [PREENCHER — nome do grupo]
-- **Members and implementation responsibilities:**
+| Componentes | Responsabilidades (CRedit) |
+|---|---|
+| Gustavo Teixeira |  Validation, Supervision, Investigation, Project administration, Deploy, Writing - Review & Editing |
+| Miguel Enne | Software, Investigation, Writing - Review & Editing |
+| Pedro Chaboudt | Conceptualization, Methodology, Software, Resources, Writing - Original Draft, Investigation |
 
-  | Member | Responsibilities |
-  |---|---|
-  | [PREENCHER — nome 1] | Requirements, architecture, application factory, configuration, logging |
-  | [PREENCHER — nome 2] | SQLAlchemy models, authentication, campaign membership/permissions |
-  | [PREENCHER — nome 3] | Character builder, server-side point validation, dice roller |
-  | [PREENCHER — nome 4] | Campaign, NPC, session and note workflows |
-  | [PREENCHER — nome 5] | Templates, visual design, lore/mechanics/map, tests, README, deployment |
-
-  Adjust the rows to the real members and the real division of work.
-- **Application:** Exalted Chronicle — Exalted 1st Edition
-- **Deployment URL:** [PREENCHER — https://USUARIO.pythonanywhere.com]
-- **GitHub repository URL:** [PREENCHER — https://github.com/USUARIO/REPOSITORIO]
+- **Aplicação:** https://gustavteixeira.pythonanywhere.com/
+- **GitHub:** https://github.com/sigurd-the-red/web_proj_2
 
 ## Features
 
