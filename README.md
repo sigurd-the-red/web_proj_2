@@ -66,7 +66,6 @@ web_proj_2/
 │       ├── css/styles.css
 │       ├── js/
 │       └── assets/exalted_map.jpeg
-├── migrations/
 ├── tests/
 ├── .github/workflows/tests.yml
 ├── config.py
@@ -95,8 +94,6 @@ Durante a execução também é criado o diretório `instance/`, com o banco SQL
 `.gitignore` — ignora `.env`, ambientes virtuais, caches, o banco SQLite e os logs.
  
 `.github/workflows/tests.yml` — GitHub Actions: instala as dependências e roda o pytest a cada push e pull request.
- 
-`migrations/` — configuração do Alembic com a migração inicial do esquema (`versions/c02641e8562b_initial_schema.py`). A aplicação atual não depende dela: as tabelas são criadas por `db.create_all()`.
  
 ### Diretório `app/` — núcleo da aplicação
  
